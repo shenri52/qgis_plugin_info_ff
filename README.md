@@ -1,4 +1,4 @@
-# Fiche Foncière FF
+# Fiche foncière F
 
 [![QGIS](https://img.shields.io/badge/QGIS-3.34%2B-green)](https://qgis.org/)
 [![Qt6](https://img.shields.io/badge/Qt-5%20%2F%206-blue)](https://qgis.org/)
