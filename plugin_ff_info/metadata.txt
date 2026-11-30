@@ -18,5 +18,4 @@ tags=cerema,fichiers fonciers,ff,foncier,parcelle,local,propriétaire,cadastre
 icon=icon.png
 experimental=False
 deprecated=False
-changelog=2.4.0 – Sorties prédéfinies Parcelle et Local (export CSV léger, fiche PDF avec carte)
-    2.3.4 – Initial release.
+changelog=2.4.0 – Version initiale
