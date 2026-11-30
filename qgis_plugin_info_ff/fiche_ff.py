@@ -1,0 +1,203 @@
+# -*- coding: utf-8 -*-
+"""Fiche Foncière FF — consultation des Fichiers fonciers du Cerema dans QGIS.
+
+Les fiches lisent les couches présentes dans le projet. Un assistant permet aussi
+de charger des couches depuis une connexion PostgreSQL déjà enregistrée dans QGIS,
+ sans créer de connexion ni modifier les données de la base.
+Compatible QGIS 3.x (Qt5) et QGIS 4 (Qt6).
+"""
+import os
+
+from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtGui import QCursor, QIcon
+from qgis.PyQt import sip
+try:                                    # Qt6 : QAction est dans QtGui
+    from qgis.PyQt.QtGui import QAction
+except ImportError:                     # Qt5
+    from qgis.PyQt.QtWidgets import QAction
+
+from qgis.core import (
+    Qgis, QgsCoordinateTransform, QgsFeatureRequest, QgsGeometry, QgsPointXY,
+    QgsProject, QgsRectangle,
+)
+from qgis.gui import QgsMapTool
+
+from .ff_dialog import FicheFFDialog
+from .ff_export_dialog import ReglagesExportDialog
+from .ff_import_dialog import ImportFFDialog
+from .ff_utils import assembler_contexte, couches_du_role, role_couche
+
+TITRE = "Fiche Foncière FF"
+MENU = "&Fichiers Fonciers"
+TOLERANCE_PIXELS = 6
+
+
+class IdentifyFFTool(QgsMapTool):
+    """Outil de clic sur la carte."""
+
+    def __init__(self, canvas, plugin, mode):
+        super().__init__(canvas)
+        self.plugin = plugin
+        self.mode = mode                      # 'parcelle' ou 'local'
+        self.setCursor(QCursor(Qt.CursorShape.WhatsThisCursor))
+
+    def canvasReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.plugin.identifier(event.mapPoint(), self.mode)
+
+
+NOMS = {"parcelle": ("FF Parcelle", "pnb10_parcelle"), "local": ("FF Local", "pb0010_local")}
+
+
+class FicheFFPlugin:
+    def __init__(self, iface):
+        self.iface = iface
+        self.canvas = iface.mapCanvas()
+        self.actions = {}
+        self.tools = {}
+        self.action_import = None
+        self.action_reglages = None
+        self.dialog = None
+
+    # -- cycle de vie ---------------------------------------------------------
+    def initGui(self):
+        dossier = os.path.dirname(__file__)
+        fenetre = self.iface.mainWindow()
+
+        # Ordre volontaire dans la barre : Importer, Parcelles, Locaux.
+        self.action_import = QAction(
+            QIcon(os.path.join(dossier, "icon_import.svg")),
+            "Importer les couches des Fichiers fonciers", fenetre
+        )
+        self.action_import.triggered.connect(self.importer_couches)
+        self.iface.addToolBarIcon(self.action_import)
+        self.iface.addPluginToMenu(MENU, self.action_import)
+
+        for mode, (nom, table) in NOMS.items():
+            icone = QIcon(os.path.join(dossier, f"icon_{mode}.svg"))
+            action = QAction(icone, f"{nom} — fiche d'une {mode} ({table})", fenetre)
+            action.setCheckable(True)
+            action.triggered.connect(
+                lambda checked, m=mode: self.activer_outil(m, checked)
+            )
+            self.iface.addToolBarIcon(action)
+            self.iface.addPluginToMenu(MENU, action)
+            self.actions[mode] = action
+            tool = IdentifyFFTool(self.canvas, self, mode)
+            tool.setAction(action)
+            self.tools[mode] = tool
+
+        self.action_reglages = QAction(
+            QIcon(os.path.join(dossier, "icon_reglages.svg")),
+            "Réglages des exports (CSV / PDF)", fenetre
+        )
+        self.action_reglages.triggered.connect(self.reglages_export)
+        self.iface.addToolBarIcon(self.action_reglages)
+        self.iface.addPluginToMenu(MENU, self.action_reglages)
+
+    def unload(self):
+        if self.dialog is not None and not sip.isdeleted(self.dialog):
+            self.dialog.close()
+        self.dialog = None
+        for mode, tool in self.tools.items():
+            if self.canvas.mapTool() == tool:
+                self.canvas.unsetMapTool(tool)
+        for action in self.actions.values():
+            self.iface.removeToolBarIcon(action)
+            self.iface.removePluginMenu(MENU, action)
+        if self.action_reglages is not None:
+            self.iface.removeToolBarIcon(self.action_reglages)
+            self.iface.removePluginMenu(MENU, self.action_reglages)
+        if self.action_import is not None:
+            self.iface.removeToolBarIcon(self.action_import)
+            self.iface.removePluginMenu(MENU, self.action_import)
+
+    def activer_outil(self, mode, checked):
+        if checked:
+            self.canvas.setMapTool(self.tools[mode])
+        else:
+            self.canvas.unsetMapTool(self.tools[mode])
+
+    def importer_couches(self):
+        """Ouvre l'assistant de chargement depuis une connexion QGIS existante."""
+        dlg = ImportFFDialog(self.iface.mainWindow())
+        dlg.exec()
+
+    def reglages_export(self):
+        """Ouvre les réglages des sorties prédéfinies (CSV / PDF)."""
+        ReglagesExportDialog(self.iface.mainWindow()).exec()
+
+    # -- messages -------------------------------------------------------------
+    def _message(self, texte, niveau=None, duree=6):
+        niveau = niveau if niveau is not None else Qgis.MessageLevel.Warning
+        self.iface.messageBar().pushMessage(TITRE, texte, level=niveau, duration=duree)
+
+    # -- choix de la couche ---------------------------------------------------
+    def _couche_a_interroger(self, mode):
+        """Couche active si elle correspond au mode, sinon la première du projet."""
+        active = self.iface.activeLayer()
+        if role_couche(active) == mode:
+            return active
+        for couche in couches_du_role(mode):
+            if couche.isSpatial():
+                return couche
+        return None
+
+    # -- identification -------------------------------------------------------
+    def identifier(self, point, mode):
+        layer = self._couche_a_interroger(mode)
+        nom, table = NOMS[mode]
+        if layer is None:
+            self._message(f"Aucune couche « {table} » avec géométrie n'est chargée dans le projet.")
+            return
+
+        crs_carte = self.canvas.mapSettings().destinationCrs()
+        tol = self.canvas.mapUnitsPerPixel() * TOLERANCE_PIXELS
+        rect = QgsRectangle(point.x() - tol, point.y() - tol, point.x() + tol, point.y() + tol)
+        pt_couche = QgsPointXY(point)
+        if crs_carte != layer.crs():
+            try:
+                ct = QgsCoordinateTransform(crs_carte, layer.crs(), QgsProject.instance())
+                rect = ct.transformBoundingBox(rect)
+                pt_couche = ct.transform(point)
+            except Exception:
+                self._message("Transformation de coordonnées impossible vers la couche "
+                              f"« {layer.name()} ».")
+                return
+
+        zone = QgsGeometry.fromRect(rect)
+        pt_geom = QgsGeometry.fromPointXY(pt_couche)
+        touches = []
+        for f in layer.getFeatures(QgsFeatureRequest().setFilterRect(rect)):
+            g = f.geometry()
+            if g is None or g.isNull() or not g.intersects(zone):
+                continue
+            touches.append((g.distance(pt_geom), f))
+        touches.sort(key=lambda t: t[0])
+
+        if not touches:
+            self._message(f"Aucune entité de « {layer.name()} » à cet endroit.",
+                          Qgis.MessageLevel.Info, 3)
+            return
+        if mode == "parcelle":
+            touches = touches[:1]
+        self.ouvrir_fiche(layer, [f for _d, f in touches[:100]], mode)
+
+    # -- fiche ----------------------------------------------------------------
+    def ouvrir_fiche(self, layer, feats, mode):
+        ctx = assembler_contexte(layer, feats, mode)
+        if self.dialog is not None and not sip.isdeleted(self.dialog):
+            self.dialog.close()
+        self.dialog = FicheFFDialog(self.iface.mainWindow(), ctx)
+        dialog_ref = self.dialog
+        self.dialog.destroyed.connect(
+            lambda *_args, ref=dialog_ref: self._dialog_detruit(ref)
+        )
+        self.dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.dialog.show()
+        self.dialog.raise_()
+
+    def _dialog_detruit(self, dialog_ref):
+        # Ne pas effacer une éventuelle nouvelle fenêtre ouverte entre-temps.
+        if self.dialog is dialog_ref:
+            self.dialog = None
