@@ -4,7 +4,8 @@ import html
 
 from qgis.PyQt.QtCore import QDate, QDateTime, QSettings
 from qgis.core import (
-    NULL, Qgis, QgsExpression, QgsFeatureRequest, QgsProject, QgsVectorLayer,
+    NULL, Qgis, QgsExpression, QgsFeatureRequest, QgsMessageLog, QgsProject,
+    QgsVectorLayer,
 )
 
 from .ff_schema import CHAMPS_IGNORES
@@ -13,20 +14,29 @@ from .ff_schema import CHAMPS_IGNORES
 # ------------------------------------------------------------------------------
 # Valeurs
 # ------------------------------------------------------------------------------
+def journaliser(message, niveau=None):
+    """Écrit un message dans le journal de QGIS (onglet « Fiche foncière FF »)."""
+    niveau = niveau if niveau is not None else Qgis.MessageLevel.Info
+    QgsMessageLog.logMessage(str(message), "Fiche foncière FF", niveau)
+
+
 def normaliser(nom):
     """Nom de champ / de couche simplifié pour les comparaisons."""
     return "".join(ch for ch in (nom or "").lower().strip() if ch.isalnum() or ch == "_")
 
 
+def _est_null(val):
+    """True si `val` est le NULL de QGIS (comparaison impossible = pas NULL)."""
+    try:
+        return bool(val == NULL)
+    except (TypeError, ValueError):
+        return False
+
+
 def nettoyer(val):
     """Retourne une chaîne propre ou None si la valeur est vide / NULL."""
-    if val is None:
+    if val is None or _est_null(val):
         return None
-    try:
-        if val == NULL:
-            return None
-    except Exception:
-        pass
     if isinstance(val, QDateTime):
         return val.toString("dd/MM/yyyy HH:mm")
     if isinstance(val, QDate):
@@ -236,13 +246,11 @@ def _champ_reel(layer, candidats):
 
 
 def _sans_geometrie(req):
-    try:
-        req.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
-    except Exception:
-        try:
-            req.setFlags(QgsFeatureRequest.NoGeometry)
-        except Exception:
-            pass
+    """Demande sans géométrie (Qgis.FeatureRequestFlag, sinon QgsFeatureRequest.Flag)."""
+    drapeau = getattr(getattr(Qgis, "FeatureRequestFlag", None), "NoGeometry", None)
+    if drapeau is None:
+        drapeau = QgsFeatureRequest.Flag.NoGeometry
+    req.setFlags(drapeau)
     return req
 
 

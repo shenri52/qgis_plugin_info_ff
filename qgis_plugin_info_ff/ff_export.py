@@ -28,7 +28,9 @@ from qgis.core import (
 )
 
 from . import ff_schema as S
-from .ff_utils import _champ_reel, couches_du_role, est_zero, formater_nombre
+from .ff_utils import (
+    _champ_reel, couches_du_role, est_zero, formater_nombre, journaliser,
+)
 
 # ------------------------------------------------------------------------------
 # Paramètres (valeurs par défaut ; réglables via « Réglages des exports »)
@@ -376,8 +378,8 @@ def trouver_wms(rect_carte, crs_c):
             tmp = QgsRasterLayer(uri, "Fond WMS (fiche FF)", "wms")
             if tmp.isValid():            # interroge le service : faux si inaccessible
                 return tmp, True
-        except Exception:
-            pass
+        except Exception as err:       # URI invalide ou service injoignable
+            journaliser(f"Fond WMS indisponible : {err}")
     return None, False
 
 

@@ -5,11 +5,13 @@ import re
 from qgis.PyQt.QtCore import Qt, QThread, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel,
-    QLineEdit, QMessageBox, QProgressBar, QScrollArea, QVBoxLayout,
+    QFrame, QLineEdit, QMessageBox, QProgressBar, QScrollArea, QVBoxLayout,
 )
 from qgis.core import (
     QgsDataSourceUri, QgsProject, QgsProviderRegistry, QgsVectorLayer,
 )
+
+from .ff_utils import journaliser
 
 TABLES_FF_OBLIGATOIRES = {
     "pnb10_parcelle": {"label": "Parcelles", "geom": "geompar"},
@@ -69,14 +71,9 @@ class _LectureTablesThread(QThread):
                     if base == TABLE_PROPRIETAIRES:
                         proprietaires_accessibles = True
                         if not pks:
-                            try:
-                                noms_champs = {f.name().lower() for f in self.connexion.fields(self.schema, table)}
-                                for candidat in ("idprocpte", "idproprietaire", "idpk", "fid", "ogc_fid"):
-                                    if candidat in noms_champs:
-                                        pks = [candidat]
-                                        break
-                            except Exception:
-                                pass
+                            cle = self._champ_cle(
+                                table, ("idprocpte", "idproprietaire", "idpk", "fid", "ogc_fid"))
+                            pks = [cle] if cle else []
                         couches.append({"schema": self.schema, "table": table, "geom": "",
                                         "pk": pks[0] if pks else "", "year": "", "base": base})
                         continue
@@ -85,21 +82,25 @@ class _LectureTablesThread(QThread):
                     if geom.lower() != geom_attendue:
                         continue
                     if not pks:
-                        try:
-                            noms_champs = {f.name().lower() for f in self.connexion.fields(self.schema, table)}
-                            for candidat in ("idlocal", "idpar", "fid", "ogc_fid"):
-                                if candidat in noms_champs:
-                                    pks = [candidat]
-                                    break
-                        except Exception:
-                            pass
+                        cle = self._champ_cle(table, ("idlocal", "idpar", "fid", "ogc_fid"))
+                        pks = [cle] if cle else []
                     couches.append({"schema": self.schema, "table": table, "geom": geom,
                                     "pk": pks[0] if pks else "", "year": "", "base": base})
-                except Exception:
+                except Exception as err:
+                    journaliser(f"Table ignorée lors de la lecture du schéma : {err}")
                     continue
             self.terminee.emit({"couches": couches, "proprietaires_accessibles": proprietaires_accessibles})
         except Exception as exc:
             self.erreur.emit(str(exc))
+
+    def _champ_cle(self, table, candidats):
+        """Premier champ candidat présent dans la table (clé de repli), sinon ''."""
+        try:
+            noms = {f.name().lower() for f in self.connexion.fields(self.schema, table)}
+        except Exception as err:
+            journaliser(f"Champs illisibles pour {table} : {err}")
+            return ""
+        return next((c for c in candidats if c in noms), "")
 
 
 def _base_table(table_name):
@@ -119,8 +120,8 @@ def _nom_schema(schema):
         if callable(value):
             try:
                 return value()
-            except Exception:
-                pass
+            except Exception as err:
+                journaliser(f"Nom de schéma illisible ({attr}) : {err}")
         elif value:
             return str(value)
     return str(schema)
@@ -175,10 +176,7 @@ class ImportFFDialog(QDialog):
         self.lbl_resultat.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.scroll_resultat = QScrollArea()
         self.scroll_resultat.setWidgetResizable(True)
-        try:
-            self.scroll_resultat.setFrameShape(QScrollArea.Shape.NoFrame)
-        except AttributeError:
-            self.scroll_resultat.setFrameShape(QScrollArea.NoFrame)
+        self.scroll_resultat.setFrameShape(QFrame.Shape.NoFrame)
         self.scroll_resultat.setWidget(self.lbl_resultat)
         self.scroll_resultat.setMinimumHeight(110)
         layout.addWidget(self.scroll_resultat, 1)
