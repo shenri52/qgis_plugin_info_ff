@@ -46,4 +46,4 @@ Aucune dépendance Python externe n'est requise en dehors de l'environnement sta
 
 ### Historique des versions
 
-- **2.3.4** – Version initiale
+- **2.5.0** – Version initiale
