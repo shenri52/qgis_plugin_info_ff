@@ -2,7 +2,7 @@
 """Logique sans interface : détection des couches FF, lecture des valeurs, jointures."""
 import html
 
-from qgis.PyQt.QtCore import QDate, QDateTime
+from qgis.PyQt.QtCore import QDate, QDateTime, QSettings
 from qgis.core import (
     NULL, Qgis, QgsExpression, QgsFeatureRequest, QgsProject, QgsVectorLayer,
 )
@@ -155,6 +155,39 @@ def lignes_hors_schema(enreg, connus, masquer_vides=True):
             "sens": False, "num": False, "zv": False, "mapping": None,
         })
     return lignes
+
+
+# ------------------------------------------------------------------------------
+# Réglages d'affichage des fiches (champs décochés = masqués)
+# ------------------------------------------------------------------------------
+CLE_FICHE = "plugin_ff_info/fiche"
+
+
+def cle_fiche(scope, titre_section, ligne):
+    """Identifiant stable d'une ligne de fiche (fiche + rubrique + premier champ)."""
+    return f"{scope}:{titre_section}:{ligne['champs'][0]}"
+
+
+def champs_fiche_desactives(scope):
+    brut = QSettings().value(f"{CLE_FICHE}/desactives_{scope}", "") or ""
+    return {c for c in str(brut).split("|") if c}
+
+
+def enregistrer_champs_fiche(scope, desactives):
+    QSettings().setValue(f"{CLE_FICHE}/desactives_{scope}", "|".join(sorted(desactives)))
+
+
+def filtrer_sections(scope, sections):
+    """Retire des sections les lignes décochées dans les réglages (et les rubriques vides)."""
+    off = champs_fiche_desactives(scope)
+    if not off:
+        return sections
+    res = []
+    for titre, lignes in sections:
+        gardees = [lg for lg in lignes if cle_fiche(scope, titre, lg) not in off]
+        if gardees:
+            res.append((titre, gardees))
+    return res
 
 
 # ------------------------------------------------------------------------------

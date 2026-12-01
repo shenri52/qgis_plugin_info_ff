@@ -12,9 +12,12 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import ff_schema as S
-from .ff_utils import evaluer_ligne, formater_nombre, lignes_hors_schema
+from .ff_utils import (
+    evaluer_ligne, filtrer_sections, formater_nombre, lignes_hors_schema,
+)
 
 MSG_ANONYME = "Pour afficher ces données, vous devez disposer des données non anonymisées."
+DECALAGE_DETAIL_PX = 22      # retrait des libellés « … » (détail du champ précédent)
 
 
 class Options:
@@ -64,11 +67,14 @@ def _cadre_mise_en_avant():
     return cadre
 
 
-def construire_page(enreg, sections, opts, note=None, forcer=False):
+def construire_page(enreg, sections, opts, note=None, forcer=False, scope=None):
     """
     Page défilante : sections (titre, lignes) évaluées sur `enreg`.
     Retourne None si rien à afficher (sauf forcer=True ou note).
+    `scope` ('parcelle', 'local', 'proprio') : applique les champs décochés dans les réglages.
     """
+    if scope:
+        sections = filtrer_sections(scope, sections)
     nb_anon = 0
     blocs = []
     for titre, lignes in sections:
@@ -110,7 +116,7 @@ def construire_page(enreg, sections, opts, note=None, forcer=False):
         lay.addWidget(trait)
 
         form = QFormLayout()
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         form.setHorizontalSpacing(14)
         form.setVerticalSpacing(3)
@@ -122,6 +128,9 @@ def construire_page(enreg, sections, opts, note=None, forcer=False):
             lbl = QLabel(etiquette)
             lbl.setTextFormat(Qt.TextFormat.RichText)
             lbl.setWordWrap(False)
+            if lg["label"].lstrip().startswith("…"):
+                # détail du champ précédent : libellé décalé vers la droite
+                lbl.setContentsMargins(DECALAGE_DETAIL_PX, 0, 0, 0)
             lbl.setToolTip("Champ(s) : " + ", ".join(lg["champs"]))
             val = QLabel(texte)
             val.setTextFormat(Qt.TextFormat.RichText)
@@ -515,17 +524,17 @@ class FicheFFDialog(QDialog):
                 res.append((base, titre or base, widget))
 
         if c.mode == "parcelle":
-            ajouter("Parcelle", construire_page(e, S.PARCELLE_ONGLETS[0][1], o, forcer=True))
+            ajouter("Parcelle", construire_page(e, S.PARCELLE_ONGLETS[0][1], o, forcer=True, scope="parcelle"))
             ajouter("Propriétaires", *self._onglet_proprios(e, etat_pro))
-            ajouter("Bâti", construire_page(e, S.BATI_PARCELLE_SECTIONS, o))
-            ajouter("Occupation du sol", construire_page(e, S.OCCUPATION_SECTIONS, o))
+            ajouter("Bâti", construire_page(e, S.BATI_PARCELLE_SECTIONS, o, scope="parcelle"))
+            ajouter("Occupation du sol", construire_page(e, S.OCCUPATION_SECTIONS, o, scope="parcelle"))
             connus = S.CHAMPS_PARCELLE
         else:
             nom0, sections0 = S.LOCAL_ONGLETS[0]
-            ajouter(nom0, construire_page(e, sections0, o, forcer=True))
+            ajouter(nom0, construire_page(e, sections0, o, forcer=True, scope="local"))
             ajouter("Propriétaires", *self._onglet_proprios(e, etat_pro))
             for nom, sections in S.LOCAL_ONGLETS[1:]:
-                ajouter(nom, construire_page(e, sections, o))
+                ajouter(nom, construire_page(e, sections, o, scope="local"))
             connus = S.CHAMPS_LOCAL
 
         sections_autres = list(S.PARCELLE_ONGLETS_AUTRES) if c.mode == "parcelle" else []
@@ -533,7 +542,7 @@ class FicheFFDialog(QDialog):
         if extra:
             sections_autres.append(("Champs hors dictionnaire", extra))
         if sections_autres:
-            ajouter("Autres", construire_page(e, sections_autres, o))
+            ajouter("Autres", construire_page(e, sections_autres, o, scope=c.mode))
         return res
 
     # -- propriétaires (communs aux deux modes) -----------------------------
@@ -548,7 +557,7 @@ class FicheFFDialog(QDialog):
     def _details_droit(self, e):
         onglets = []
         for titre, sections in S.PROPRIO_ONGLETS:
-            page = construire_page(e, sections, self.opts)
+            page = construire_page(e, sections, self.opts, scope="proprio")
             if page is not None:
                 onglets.append((titre, page))
         extra = lignes_hors_schema(e, S.CHAMPS_PROPRIO, self.opts.masquer_vides)
@@ -564,10 +573,10 @@ class FicheFFDialog(QDialog):
         """Retourne (widget, titre)."""
         c = self.ctx
         sections = S.PROPRIO_PARCELLE_SECTIONS
-        resume = construire_page(e, sections, self.opts)
+        resume = construire_page(e, sections, self.opts, scope="proprio")
 
         def avec_note(note):
-            page = construire_page(e, sections, self.opts, note=note)
+            page = construire_page(e, sections, self.opts, note=note, scope="proprio")
             return page, "Propriétaires"
 
         if not c.couches_pro:

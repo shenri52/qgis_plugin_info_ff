@@ -57,6 +57,7 @@ _PARCELLE_SECTIONS = [
     ("Localisation", [
         R("Commune", "idcom", "idcomtxt"),
         R("Département", "ccodep"),
+        R("Identifiant du département", "iddep"),
         R("Code direction", "ccodir"),
         R("Code commune (DGFiP)", "ccocom"),
         R("Préfixe de section", "ccopre"),
@@ -345,6 +346,7 @@ LOCAL_ONGLETS = [
         ("Localisation", [
             R("Commune", "idcom", "idcomtxt"),
             R("Département", "ccodep"),
+            R("Identifiant du département", "iddep"),
             R("Code direction", "ccodir"),
             R("Code commune (DGFiP)", "ccocom"),
             R("Préfixe de section", "ccopre"),
@@ -451,6 +453,7 @@ LOCAL_ONGLETS = [
         ]),
         ("Valeur locative", [
             R("Valeur locative totale retenue", "dvltrt"),
+            R("Valeur locative de la partie d'évaluation (valeur de l'année)", "dvlpera"),
             R("Local révisé", "toprev"),
             R("Code IFP", "ccoifp"),
         ]),
@@ -527,6 +530,22 @@ CHAMPS_PARCELLE = champs_de(
 )
 CHAMPS_LOCAL = champs_de(LOCAL_ONGLETS) | champs_de(PROPRIO_PARCELLE_SECTIONS)
 CHAMPS_PROPRIO = champs_de(PROPRIO_ONGLETS)
+
+# ==============================================================================
+# CHAMPS PERSONNALISABLES DES FICHES (onglet « Réglages »)
+# Pour chaque fiche : liste de (titre d'onglet affiché dans les réglages, [(rubrique, [lignes])]).
+# ==============================================================================
+FICHE_REGLABLES = {
+    "parcelle": [
+        ("Onglet Parcelle", PARCELLE_ONGLETS[0][1]),
+        ("Onglet Bâti", BATI_PARCELLE_SECTIONS),
+        ("Onglet Occupation du sol", OCCUPATION_SECTIONS),
+        ("Onglet Autres", PARCELLE_ONGLETS_AUTRES),
+    ],
+    "local": [(f"Onglet {nom}", sections) for nom, sections in LOCAL_ONGLETS],
+    "proprio": [("Synthèse (résumé affiché dans l'onglet Propriétaires)", PROPRIO_PARCELLE_SECTIONS)]
+    + [(f"Détail d'un droit — {nom}", sections) for nom, sections in PROPRIO_ONGLETS],
+}
 
 # ==============================================================================
 # SORTIES PRÉDÉFINIES (export CSV léger + fiche PDF) — 15 champs chacune

@@ -23,12 +23,12 @@ from qgis.core import (
 from qgis.gui import QgsMapTool
 
 from .ff_dialog import FicheFFDialog
-from .ff_export_dialog import ReglagesExportDialog
+from .ff_export_dialog import ReglagesDialog
 from .ff_import_dialog import ImportFFDialog
 from .ff_utils import assembler_contexte, couches_du_role, role_couche
 
 TITRE = "Fiche Foncière FF"
-MENU = "&Fichiers Fonciers"
+MENU = "Fiche foncière FF"
 TOLERANCE_PIXELS = 6
 
 
@@ -57,6 +57,7 @@ class FicheFFPlugin:
         self.tools = {}
         self.action_import = None
         self.action_reglages = None
+        self.toolbar = None
         self.dialog = None
 
     # -- cycle de vie ---------------------------------------------------------
@@ -64,14 +65,12 @@ class FicheFFPlugin:
         dossier = os.path.dirname(__file__)
         fenetre = self.iface.mainWindow()
 
-        # Ordre volontaire dans la barre : Importer, Parcelles, Locaux.
+        # Ordre volontaire : Importer, Parcelles, Locaux, Réglages.
         self.action_import = QAction(
             QIcon(os.path.join(dossier, "icon_import.svg")),
             "Importer les couches des Fichiers fonciers", fenetre
         )
         self.action_import.triggered.connect(self.importer_couches)
-        self.iface.addToolBarIcon(self.action_import)
-        self.iface.addPluginToMenu(MENU, self.action_import)
 
         for mode, (nom, table) in NOMS.items():
             icone = QIcon(os.path.join(dossier, f"icon_{mode}.svg"))
@@ -80,8 +79,6 @@ class FicheFFPlugin:
             action.triggered.connect(
                 lambda checked, m=mode: self.activer_outil(m, checked)
             )
-            self.iface.addToolBarIcon(action)
-            self.iface.addPluginToMenu(MENU, action)
             self.actions[mode] = action
             tool = IdentifyFFTool(self.canvas, self, mode)
             tool.setAction(action)
@@ -89,11 +86,23 @@ class FicheFFPlugin:
 
         self.action_reglages = QAction(
             QIcon(os.path.join(dossier, "icon_reglages.svg")),
-            "Réglages des exports (CSV / PDF)", fenetre
+            "Réglages…", fenetre
         )
-        self.action_reglages.triggered.connect(self.reglages_export)
-        self.iface.addToolBarIcon(self.action_reglages)
-        self.iface.addPluginToMenu(MENU, self.action_reglages)
+        self.action_reglages.setToolTip("Réglages : fiches (Parcelle, Local, Propriétaires) et export")
+        self.action_reglages.triggered.connect(self.reglages)
+
+        # Barre d'outils propre au plugin
+        self.toolbar = self.iface.addToolBar(MENU)
+        self.toolbar.setObjectName("FicheFonciereFFToolBar")
+        for action in self._actions_ordonnees():
+            self.toolbar.addAction(action)
+
+        # Entrée dans le menu Extensions
+        for action in self._actions_ordonnees():
+            self.iface.addPluginToMenu(MENU, action)
+
+    def _actions_ordonnees(self):
+        return [self.action_import, *self.actions.values(), self.action_reglages]
 
     def unload(self):
         if self.dialog is not None and not sip.isdeleted(self.dialog):
@@ -102,15 +111,13 @@ class FicheFFPlugin:
         for mode, tool in self.tools.items():
             if self.canvas.mapTool() == tool:
                 self.canvas.unsetMapTool(tool)
-        for action in self.actions.values():
-            self.iface.removeToolBarIcon(action)
-            self.iface.removePluginMenu(MENU, action)
-        if self.action_reglages is not None:
-            self.iface.removeToolBarIcon(self.action_reglages)
-            self.iface.removePluginMenu(MENU, self.action_reglages)
-        if self.action_import is not None:
-            self.iface.removeToolBarIcon(self.action_import)
-            self.iface.removePluginMenu(MENU, self.action_import)
+        for action in self._actions_ordonnees():
+            if action is not None:
+                self.iface.removePluginMenu(MENU, action)
+        if self.toolbar is not None:
+            self.iface.mainWindow().removeToolBar(self.toolbar)
+            self.toolbar.deleteLater()
+            self.toolbar = None
 
     def activer_outil(self, mode, checked):
         if checked:
@@ -123,9 +130,9 @@ class FicheFFPlugin:
         dlg = ImportFFDialog(self.iface.mainWindow())
         dlg.exec()
 
-    def reglages_export(self):
-        """Ouvre les réglages des sorties prédéfinies (CSV / PDF)."""
-        ReglagesExportDialog(self.iface.mainWindow()).exec()
+    def reglages(self):
+        """Ouvre les réglages (fiches Parcelle / Local / Propriétaires, export)."""
+        ReglagesDialog(self.iface.mainWindow()).exec()
 
     # -- messages -------------------------------------------------------------
     def _message(self, texte, niveau=None, duree=6):
