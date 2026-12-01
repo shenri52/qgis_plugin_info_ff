@@ -226,14 +226,14 @@ def role_couche(layer):
 
 def couches_du_role(role, visibles_d_abord=True):
     projet = QgsProject.instance()
-    couches = [l for l in projet.mapLayers().values() if role_couche(l) == role]
+    couches = [c for c in projet.mapLayers().values() if role_couche(c) == role]
     if visibles_d_abord:
         racine = projet.layerTreeRoot()
 
-        def visible(l):
-            n = racine.findLayer(l.id())
+        def visible(couche):
+            n = racine.findLayer(couche.id())
             return bool(n and n.isVisible())
-        couches.sort(key=lambda l: 0 if visible(l) else 1)
+        couches.sort(key=lambda c: 0 if visible(c) else 1)
     return couches
 
 

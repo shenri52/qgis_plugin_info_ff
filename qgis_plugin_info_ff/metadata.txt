@@ -2,12 +2,11 @@
 name=Fiche foncière FF
 qgisMinimumVersion=3.34
 qgisMaximumVersion=4.99
-supportsQt6=True
 description=Simplifies querying parcel and building unit information from French Cerema Fichiers fonciers in QGIS.
 description[fr]=Simplifie la consultation des informations liées aux parcelles et locaux des Fichiers fonciers du Cerema dans QGIS.
 about=Simplifies querying Cerema Fichiers fonciers in QGIS from three tables: pnb10_parcelle, pb0010_local and proprietaire_droit (other Fichiers fonciers tables are neither loaded nor queried in the current version, but are under consideration). Supports loading layers from an existing QGIS PostgreSQL connection in read-only mode without creating or modifying any connection or database data.
 about[fr]=Simplifie la consultation des Fichiers fonciers du Cerema dans QGIS à partir de trois tables : pnb10_parcelle, pb0010_local et proprietaire_droit (les autres tables des Fichiers fonciers ne sont pas chargées ni exploitées dans la version actuelle, mais à l'étude). Chargement possible depuis une connexion PostgreSQL déjà enregistrée dans QGIS, sans créer ni modifier de connexion ou de donnée.
-version=2.5.0
+version=2.5.1
 author=shenri52
 email=shenri.hmn@gmail.com
 category=Vector
@@ -18,4 +17,5 @@ tags=cerema,fichiers fonciers,ff,foncier,parcelle,local,propriétaire,cadastre
 icon=icon.png
 experimental=False
 deprecated=False
-changelog=2.5.0 – Version initiale
+changelog=2.5.1 – Ajout du fichier LICENSE (GPL v2) ; compatibilité QGIS 4 déclarée via qgisMaximumVersion (suppression de supportsQt6) ; correction des énumérations Qt6 ; erreurs journalisées au lieu d'être ignorées ; renommage de variables ambiguës
+  2.5.0 – Version initiale

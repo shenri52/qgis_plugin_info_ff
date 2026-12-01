@@ -352,24 +352,24 @@ def _couvre(layer, rect_carte, crs_c):
 
 
 def _rasters_projet():
-    return [l for l in QgsProject.instance().mapLayers().values()
-            if isinstance(l, QgsRasterLayer) and l.isValid()]
+    return [c for c in QgsProject.instance().mapLayers().values()
+            if isinstance(c, QgsRasterLayer) and c.isValid()]
 
 
 def trouver_ortho(rect_carte, crs_c):
     mots = mots_ortho()
-    cands = [l for l in _rasters_projet()
-             if any(m in _sans_accent(l.name()) for m in mots)
-             and _couvre(l, rect_carte, crs_c)]
-    cands.sort(key=lambda l: 0 if _visible(l) else 1)
+    cands = [c for c in _rasters_projet()
+             if any(m in _sans_accent(c.name()) for m in mots)
+             and _couvre(c, rect_carte, crs_c)]
+    cands.sort(key=lambda c: 0 if _visible(c) else 1)
     return cands[0] if cands else None
 
 
 def trouver_wms(rect_carte, crs_c):
     """(couche, temporaire) : couche WMS/WMTS du projet, sinon flux configuré s'il répond."""
-    cands = [l for l in _rasters_projet()
-             if l.providerType() == "wms" and _couvre(l, rect_carte, crs_c)]
-    cands.sort(key=lambda l: 0 if _visible(l) else 1)
+    cands = [c for c in _rasters_projet()
+             if c.providerType() == "wms" and _couvre(c, rect_carte, crs_c)]
+    cands.sort(key=lambda c: 0 if _visible(c) else 1)
     if cands:
         return cands[0], False
     uri = QSettings().value("plugin_ff_info/wms_uri", WMS_URI_DEFAUT) or ""
