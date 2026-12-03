@@ -20,6 +20,6 @@ jobs:
       - name: Ajouter le ZIP à la Release GitHub
         uses: softprops/action-gh-release@v2
         with:
-          files: qgis_plugin_info_ff.zip
+          files: plugin_info_ff.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
