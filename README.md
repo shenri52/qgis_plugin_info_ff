@@ -1,11 +1,11 @@
-# Fiche foncière FF
+# Fiche Fichier Foncier
 
 [![QGIS](https://img.shields.io/badge/QGIS-3.34%2B-green)](https://qgis.org/)
 [![Qt6](https://img.shields.io/badge/Qt-5%20%2F%206-blue)](https://qgis.org/)
 
 ## Français
 
-**Fiche foncière FF** est une extension QGIS qui simplifie la consultation des informations liées aux **parcelles**, aux **locaux** et aux **propriétaires** issues des **Fichiers fonciers du Cerema**. Elle est accessible depuis **Extensions → Fiche foncière FF** et depuis sa barre d'outils dédiée.
+**Fiche Fichier Foncier** est une extension QGIS qui simplifie la consultation des informations liées aux **parcelles**, aux **locaux** et aux **propriétaires** issues des **Fichiers fonciers du Cerema**. Elle est accessible depuis **Extensions → Fiche foncière FF** et depuis sa barre d'outils dédiée.
 
 Dans la version actuelle, l'extension s'appuie exclusivement sur **trois tables** des Fichiers fonciers (les autres tables du modèle Cerema ne sont pas chargées ni exploitées dans cette version, mais sont à l'étude) :
 
