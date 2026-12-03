@@ -2,28 +2,45 @@
 """Fenêtre de fiche foncière (compatible Qt5 / Qt6 via qgis.PyQt)."""
 import html
 
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QUrl, Qt
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFileDialog,
-    QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton,
-    QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout,
-    QWidget,
+    QAbstractItemView, QApplication, QComboBox, QDialog, QFileDialog,
+    QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
+    QPushButton, QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem, QTabWidget,
+    QVBoxLayout, QWidget,
 )
 
 from . import ff_schema as S
 from .ff_utils import (
     evaluer_ligne, filtrer_sections, formater_nombre, lignes_hors_schema,
+    masquer_vides_defaut, noms_champs_defaut,
 )
 
 MSG_ANONYME = "Pour afficher ces données, vous devez disposer des données non anonymisées."
 DECALAGE_DETAIL_PX = 22      # retrait des libellés « … » (détail du champ précédent)
+LARGEUR_MAX_FICHE = 960      # px : la fiche ne peut pas être étirée au-delà
+
+# Documentation du Cerema (données, pas aide du plugin)
+DOC_PRESENTATION = ("Présentation des Fichiers fonciers",
+                    "https://datafoncier.cerema.fr/fichiers-fonciers")
+DOC_PAR_MODE = {
+    "parcelle": ("Documentation de la table parcelle (pnb10_parcelle)",
+                 "https://doc-datafoncier.cerema.fr/doc/ff/pnb10_parcelle"),
+    "local": ("Documentation de la table local (pb0010_local)",
+              "https://doc-datafoncier.cerema.fr/doc/ff/pb0010_local"),
+}
+DOC_PROPRIO = ("Documentation de la table propriétaires (proprietaire_droit)",
+               "https://doc-datafoncier.cerema.fr/doc/ff/proprietaire_droit")
 
 
 class Options:
+    """Options d'affichage lues dans les Réglages (onglet Général) à l'ouverture de la fiche."""
+
     def __init__(self):
-        self.masquer_vides = True
-        self.noms_champs = False
+        self.masquer_vides = masquer_vides_defaut()
+        self.noms_champs = noms_champs_defaut()
 
 
 def _titre(texte):
@@ -315,7 +332,9 @@ class FicheFFDialog(QDialog):
         self.opts = Options()
         self.panneau_pro = None
         self._bases = []
-        self.resize(980, 700)
+        self.vue = None
+        self.resize(820, 680)
+        self.setMaximumWidth(LARGEUR_MAX_FICHE)
 
         lay = QVBoxLayout(self)
 
@@ -384,13 +403,22 @@ class FicheFFDialog(QDialog):
         lay.addWidget(self.tabs)
 
         bas = QHBoxLayout()
-        self.chk_vides = QCheckBox("Masquer les champs vides")
-        self.chk_vides.setChecked(True)
-        self.chk_vides.toggled.connect(self._options_changees)
-        self.chk_noms = QCheckBox("Afficher les noms de champs")
-        self.chk_noms.toggled.connect(self._options_changees)
-        bas.addWidget(self.chk_vides)
-        bas.addWidget(self.chk_noms)
+        courts = {"parcelle": "Doc parcelle", "local": "Doc local"}
+        boutons_doc = [
+            ("Doc générale", DOC_PRESENTATION),
+            (courts[ctx.mode], DOC_PAR_MODE[ctx.mode]),
+            ("Doc propriétaires", DOC_PROPRIO),
+        ]
+        for texte, (libelle, url) in boutons_doc:
+            btn_doc = QPushButton(texte)
+            btn_doc.setToolTip(f"{libelle} (navigateur)")
+            btn_doc.clicked.connect(lambda _checked=False, u=url: self._ouvrir_url(u))
+            bas.addWidget(btn_doc)
+        btn_aerien = QPushButton("Vue aérienne")
+        btn_aerien.setToolTip("Orthophoto centrée sur la parcelle, dans QGIS "
+                              "(flux réglable dans Réglages > Export)")
+        btn_aerien.clicked.connect(self._vue_aerienne)
+        bas.addWidget(btn_aerien)
         bas.addStretch()
         btn_csv = QPushButton("Export CSV…")
         btn_csv.setToolTip("Sortie prédéfinie légère (~15 champs) au format CSV")
@@ -407,6 +435,24 @@ class FicheFFDialog(QDialog):
 
         self._maj_navigation_local()
         self._construire(None, (0, 0))
+
+    # -- documentation, vue aérienne -----------------------------------------
+    @staticmethod
+    def _ouvrir_url(url):
+        QDesktopServices.openUrl(QUrl(url))
+
+    def _vue_aerienne(self):
+        from .ff_vue import VueAerienneDialog
+        if self.vue is not None and not sip.isdeleted(self.vue):
+            self.vue.close()
+        self.vue = None
+        try:
+            self.vue = VueAerienneDialog(self, self.ctx)
+        except ValueError as err:
+            QMessageBox.information(self, "Vue aérienne", str(err))
+            return
+        self.vue.show()
+        self.vue.raise_()
 
     # -- sorties prédéfinies --------------------------------------------------
     def _choisir_fichier(self, titre, filtre, extension):
@@ -484,14 +530,6 @@ class FicheFFDialog(QDialog):
         return " — ".join(m for m in morceaux if m)
 
     # -- reconstruction -----------------------------------------------------
-    def _options_changees(self, _etat=None):
-        self.opts.masquer_vides = self.chk_vides.isChecked()
-        self.opts.noms_champs = self.chk_noms.isChecked()
-        i = self.tabs.currentIndex()
-        base = self._bases[i] if 0 <= i < len(self._bases) else None
-        pro = (self.panneau_pro.choix(), self.panneau_pro.sous()) if self.panneau_pro else (0, 0)
-        self._construire(base, pro)
-
     def _changer_entite(self, index):
         i = self.tabs.currentIndex()
         base = self._bases[i] if 0 <= i < len(self._bases) else None

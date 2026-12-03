@@ -35,18 +35,22 @@ from .ff_utils import (
 # ------------------------------------------------------------------------------
 # Paramètres (valeurs par défaut ; réglables via « Réglages des exports »)
 # ------------------------------------------------------------------------------
-CRS_DEFAUT = "EPSG:2193"          # SCR de référence / repli
+CRS_DEFAUT = "EPSG:2154"          # SCR de référence / repli (Lambert-93)
 MARGE_DEFAUT = 0.20               # marge autour de la parcelle (proportion de largeur/hauteur)
 OPACITE_ORTHO_DEFAUT = 0.4        # opacité temporaire de l'orthophoto pendant l'export
 MOTS_ORTHO_DEFAUT = (
     "ortho", "aerien", "aerial", "imagery", "photo", "satellite", "bdortho",
 )
 MAX_PROPRIO_PDF_DEFAUT = 8        # nombre max de propriétaires affichés dans le PDF
-# URI WMS configurable : QSettings « plugin_ff_info/wms_uri » (prioritaire sur la valeur par défaut)
+# Flux de fond de carte (URI de source de données QGIS : WMS, WMTS ou XYZ), réglables
+# dans Réglages > Export. Clé historique conservée pour le PDF.
+CLE_FLUX_PDF = "plugin_ff_info/wms_uri"
+CLE_FLUX_VUE = "plugin_ff_info/vue_uri"
 WMS_URI_DEFAUT = (
     "crs=EPSG:3857&format=image/jpeg&layers=ORTHOIMAGERY.ORTHOPHOTOS&styles="
     "&url=https://data.geopf.fr/wms-r"
 )
+VUE_URI_DEFAUT = WMS_URI_DEFAUT
 LIBELLE_PAS_DE_FOND = "Pas de fond disponible"
 
 DPI = 200
@@ -134,6 +138,41 @@ def enregistrer_parametres(marge_v=None, opacite_v=None, mots_v=None, max_propri
             m.strip() for m in mots_v.split(",") if m.strip()))
     if max_proprio_v is not None:
         st.setValue(f"{CLE_REGLAGES}/max_proprio_pdf", int(max_proprio_v))
+
+
+def _flux(cle, defaut):
+    v = QSettings().value(cle, defaut)
+    return str(v if v is not None else "").strip()
+
+
+def uri_flux_pdf():
+    """Flux de repli du fond de carte du PDF (vide = aucun)."""
+    return _flux(CLE_FLUX_PDF, WMS_URI_DEFAUT)
+
+
+def uri_flux_vue():
+    """Flux du fond de la fenêtre « Vue aérienne » (vide = aucun)."""
+    return _flux(CLE_FLUX_VUE, VUE_URI_DEFAUT)
+
+
+def enregistrer_flux(pdf, vue):
+    st = QSettings()
+    st.setValue(CLE_FLUX_PDF, (pdf or "").strip())
+    st.setValue(CLE_FLUX_VUE, (vue or "").strip())
+
+
+def tester_flux(uri):
+    """(ok, message) : le flux répond-il ? (appel réseau bloquant, quelques secondes)"""
+    if not (uri or "").strip():
+        return False, "Aucun flux saisi."
+    try:
+        couche = QgsRasterLayer(uri.strip(), "test_flux_ff", "wms")
+        if couche.isValid():
+            return True, "Flux accessible."
+        detail = couche.error().summary() if couche.error() else ""
+        return False, "Flux invalide ou inaccessible." + (f"\n{detail}" if detail else "")
+    except Exception as err:
+        return False, f"Flux invalide : {err}"
 
 
 def lignes_export(mode):
@@ -372,7 +411,7 @@ def trouver_wms(rect_carte, crs_c):
     cands.sort(key=lambda c: 0 if _visible(c) else 1)
     if cands:
         return cands[0], False
-    uri = QSettings().value("plugin_ff_info/wms_uri", WMS_URI_DEFAUT) or ""
+    uri = uri_flux_pdf()
     if uri:
         try:
             tmp = QgsRasterLayer(uri, "Fond WMS (fiche FF)", "wms")
@@ -535,13 +574,11 @@ def _habiller_carte(img, echelle, fond_libelle, watermark):
     p.end()
 
 
-def construire_carte(ctx):
-    """Retourne (image | None, libellé du fond, avertissements, authid du SCR carte)."""
+def geometries_contexte(ctx):
+    """(parcelle, local, SCR) : géométries de l'entité courante reprojetées dans le SCR
+    de la carte (None si absentes). Partagé par le PDF et la vue aérienne."""
     e, mode = ctx.entite(), ctx.mode
     crs_c = crs_carte()
-    avert = []
-
-    # Parcelle (cadrage) et local (marqueur)
     if mode == "parcelle":
         g_par, c_par = _geom_depuis_entite(e)
         if g_par is None:
@@ -552,9 +589,17 @@ def construire_carte(ctx):
         g_loc, c_loc = _geom_depuis_entite(e)
         if g_loc is None:
             g_loc, c_loc = _geom_par_id("local", "idlocal", e.get("idlocal"))
-
     parcelle = vers_carte(g_par, c_par, crs_c) if g_par is not None else None
     local = vers_carte(g_loc, c_loc, crs_c) if g_loc is not None else None
+    return parcelle, local, crs_c
+
+
+def construire_carte(ctx):
+    """Retourne (image | None, libellé du fond, avertissements, authid du SCR carte)."""
+    avert = []
+
+    # Parcelle (cadrage) et local (marqueur)
+    parcelle, local, crs_c = geometries_contexte(ctx)
 
     if parcelle is not None:
         base = parcelle.boundingBox()

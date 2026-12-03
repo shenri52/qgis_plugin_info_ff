@@ -173,6 +173,31 @@ def lignes_hors_schema(enreg, connus, masquer_vides=True):
 CLE_FICHE = "plugin_ff_info/fiche"
 
 
+CLE_AFFICHAGE = "plugin_ff_info/affichage"
+
+
+def _booleen(valeur, defaut):
+    if valeur is None or valeur == "":
+        return defaut
+    return str(valeur).lower() not in ("false", "0")
+
+
+def masquer_vides_defaut():
+    """Masquer les champs vides dans les fiches (réglage commun Parcelle / Local)."""
+    return _booleen(QSettings().value(f"{CLE_AFFICHAGE}/masquer_vides", True), True)
+
+
+def noms_champs_defaut():
+    """Afficher les noms techniques des champs à côté des libellés."""
+    return _booleen(QSettings().value(f"{CLE_AFFICHAGE}/noms_champs", False), False)
+
+
+def enregistrer_affichage(masquer_vides, noms_champs):
+    st = QSettings()
+    st.setValue(f"{CLE_AFFICHAGE}/masquer_vides", bool(masquer_vides))
+    st.setValue(f"{CLE_AFFICHAGE}/noms_champs", bool(noms_champs))
+
+
 def cle_fiche(scope, titre_section, ligne):
     """Identifiant stable d'une ligne de fiche (fiche + rubrique + premier champ)."""
     return f"{scope}:{titre_section}:{ligne['champs'][0]}"
