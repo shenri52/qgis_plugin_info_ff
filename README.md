@@ -1,72 +1,117 @@
 # Fiche Fichier Foncier
 
-[![QGIS](https://img.shields.io/badge/QGIS-3.34%2B-green)](https://qgis.org/)
-[![Qt6](https://img.shields.io/badge/Qt-5%20%2F%206-blue)](https://qgis.org/)
+Extension QGIS de consultation des **Fichiers fonciers du Cerema**. Elle permet d'identifier une parcelle ou un local depuis la carte et d'afficher une fiche détaillée, notamment ses caractéristiques cadastrales et ses propriétaires.
 
-## Français
+- **Données de référence :** https://doc-datafoncier.cerema.fr/doc/ff/
+- **Dépôt GitHub :** https://github.com/shenri52/qgis_plugin_info_ff
+- **Compatibilité :** QGIS 3.34 et versions ultérieures, y compris QGIS 4.
+- **Licence :** GPL-2.0-or-later.
 
-**Fiche Fichier Foncier** est une extension QGIS qui simplifie la consultation des informations liées aux **parcelles**, aux **locaux** et aux **propriétaires** issues des **Fichiers fonciers du Cerema**. Elle est accessible depuis **Extensions → Fiche foncière FF** et depuis sa barre d'outils dédiée.
+## Fonctionnalités
 
-Dans la version actuelle, l'extension s'appuie exclusivement sur **trois tables** des Fichiers fonciers (les autres tables du modèle Cerema ne sont pas chargées ni exploitées dans cette version, mais sont à l'étude) :
+### Importer les Fichiers fonciers
 
-- **`pnb10_parcelle`** : parcelles (géométrie `geompar`) ;
-- **`pb0010_local`** : locaux (géométrie `geomloc`) ;
-- **`proprietaire_droit`** : droits et propriétaires (table attributaire non spatiale, facultative).
+L'assistant d'import permet de charger les couches depuis :
 
-Dictionnaire de référence : [Documentation Datafoncier – Fichiers fonciers (Cerema)](https://doc-datafoncier.cerema.fr/doc/ff/).
+- une connexion PostgreSQL déjà enregistrée dans QGIS ;
+- un ou plusieurs fichiers GeoPackage.
 
-### Fonctionnalités
+Pour PostgreSQL, le plugin réutilise la connexion choisie dans QGIS : il ne crée ni ne modifie de connexion et ne modifie aucune donnée en base.
 
-- **Assistant de chargement PostgreSQL en lecture seule** :
-  - Utilise uniquement une connexion PostgreSQL déjà enregistrée dans QGIS (aucune connexion n'est créée ni modifiée, aucune table ou donnée n'est altérée).
-  - Aucune demande d'authentification avant la sélection explicite d'une connexion, avec indicateur visuel d'attente lors de la lecture des schémas et de l'analyse des tables.
-  - Repère automatiquement les tables Cerema (`pnb10_parcelle`, `pb0010_local`, `proprietaire_droit`), même avec préfixes ou suffixes, et charge uniquement `geompar`, `geomloc` ainsi que la table non spatiale des propriétaires.
-  - Regroupe les couches dans l'arbre des couches par **millésime** (saisi sur 4 chiffres) et évite les doublons si une couche de même source est déjà présente dans le projet.
-  - Fonctionnement non bloquant si `proprietaire_droit` est absente ou inaccessible : la consultation des parcelles et des locaux reste pleinement disponible avec un message explicite.
-- **Outils de consultation cartographique** :
-  - **FF Parcelle** : clic sur une parcelle (`pnb10_parcelle`) pour ouvrir sa fiche détaillée.
-  - **FF Local** : clic sur un local (`pb0010_local`) pour ouvrir sa fiche ; si plusieurs locaux sont superposés sous le clic, un bandeau de sélection dédié permet de naviguer facilement entre eux (**liste déroulante + Précédent / Suivant**).
-- **Fiches thématiques organisées en onglets** :
-  - **Parcelle** : *Parcelle* (identification, localisation, adresse, contenance et caractéristiques), *Propriétaires*, *Bâti*, *Occupation du sol*, *Autres* (parcelle de référence, filiation, mutation, gestion fiscale et champs hors dictionnaire).
-  - **Local** : *Local* (identification, position dans le bâtiment, localisation, adresse), *Propriétaires*, *Nature et occupation*, *Habitation et pièces*, *Surfaces*, *Construction*, *Fiscalité et mutation*, *Copropriété*, *Géocodage et RNB*, *Autres*.
-  - **Propriétaires** : onglet *Synthèse* (résumé et tableau comparatif des droits) et onglet *Détail* avec bandeau de sélection mis en avant (**liste déroulante + Précédent / Suivant**) pour parcourir les rubriques (*Identité*, *Droit*, *Adresse et administratif*, *Classification*).
-  - Les onglets sans donnée sont masqués. Les libellés sont alignés à gauche, les valeurs restent alignées en colonne, et les libellés commençant par « … » (détail du champ précédent) sont décalés vers la droite.
-  - Le **nom technique** de chaque champ (par exemple `dcntpa`) s'affiche en infobulle au survol de son libellé.
-  - La largeur de la fenêtre de fiche est limitée (960 px maximum) ; sa hauteur reste libre et le contenu défile.
-- **Documentation du Cerema** : en bas de chaque fiche, trois boutons ouvrent la documentation dans le navigateur :
-  - **Doc générale** : présentation des [Fichiers fonciers](https://datafoncier.cerema.fr/fichiers-fonciers) ;
-  - **Doc parcelle** ou **Doc local** (selon la fiche) : documentation de la table [`pnb10_parcelle`](https://doc-datafoncier.cerema.fr/doc/ff/pnb10_parcelle) ou [`pb0010_local`](https://doc-datafoncier.cerema.fr/doc/ff/pb0010_local) ;
-  - **Doc propriétaires** : documentation de la table [`proprietaire_droit`](https://doc-datafoncier.cerema.fr/doc/ff/proprietaire_droit), commune aux deux fiches.
-- **Vue aérienne intégrée à QGIS** : le bouton **Vue aérienne** de la fiche ouvre une fenêtre non modale avec une mini-carte QGIS centrée sur la parcelle (contour de la parcelle, marqueur ou emprise du local, parcelles voisines). Par défaut, le fond est l'**orthophoto de l'IGN (Géoplateforme)**, gratuite et sans clé. Le zoom et le déplacement sont volontairement **limités** autour de la parcelle ; des boutons **＋ / －**, **Recentrer** et **Fermer** sont disponibles. Le flux est modifiable dans les réglages.
-- **Réglages** (bouton **Réglages…** de la barre d'outils ou du menu) :
-  - Onglet **Général** : options d'affichage communes aux fiches Parcelle et Local — **masquer les champs vides** et **afficher les noms techniques des champs** à côté des libellés. Ces options s'appliquent à l'ouverture de la prochaine fiche.
-  - Onglets **Fiche Parcelle**, **Fiche Local** et **Sous-fiche Propriétaire** : cases à cocher pour choisir, champ par champ, les informations affichées dans les fiches (boutons *Tout cocher* / *Tout décocher*).
-  - Onglet **Export** : champs des sorties CSV et PDF, inclusion et nombre maximum de propriétaires dans le PDF, paramètres de sortie (marge autour de la parcelle, opacité de l'orthophoto, mots-clés de repérage de l'orthophoto) et **flux de fond de carte** (voir ci-dessous).
-  - Les réglages sont mémorisés entre les sessions. La fenêtre peut être réduite en hauteur (le contenu défile) et sa largeur est limitée.
-- **Flux de fond de carte réglables** (onglet **Export** des réglages) : deux champs permettent de saisir l'**URI de source QGIS** (WMS, WMTS ou XYZ) utilisée pour :
-  - la **fiche PDF** (flux de repli, utilisé si aucune orthophoto n'est trouvée dans le projet) ;
-  - la **vue aérienne** de la fiche.
+Le plugin recherche les trois tables utilisées :
 
-  Chaque champ dispose d'un bouton **Tester** (vérifie que le flux répond) et d'un bouton **Défaut** (rétablit l'orthophoto IGN). Un champ vide signifie « aucun fond ». Astuce : l'URI d'une couche raster du projet se trouve dans ses *Propriétés → Information → Source*.
-- **Exports prédéfinis** (boutons **Export CSV…** et **Fiche PDF…** de la fiche) :
-  - **CSV** : séparateur `;`, UTF-8 avec BOM, une ligne par entité (tous les locaux sous le clic en mode Local), unités dans les en-têtes.
-  - **PDF** (A4) : titre, carte, champs en deux colonnes, propriétaires numérotés, pied de page ; ouverture automatique à la fin de l'export.
-  - Fond de carte du PDF, par ordre de priorité : orthophoto déjà chargée dans le projet, sinon flux WMS/WMTS/XYZ défini dans les réglages, sinon vecteurs seuls avec la mention « Pas de fond disponible ».
-  - Les noms anonymisés par le Cerema (`X`) sont remplacés par « Propriétaire anonymisé » ; si `proprietaire_droit` n'est pas chargée, une note l'indique.
-- **Gestion de l'anonymisation** : détection automatique des valeurs masquées dans les livraisons anonymisées du Cerema (`X`, `XXX...`) avec affichage d'un message d'information sur les données sensibles.
-- **Compatibilité** : QGIS **3.34+** et **QGIS 4** (Qt5 et Qt6).
+| Table | Contenu | Géométrie |
+|---|---|---|
+| `pnb10_parcelle` | Parcelles cadastrales | `geompar` dans PostgreSQL ; géométrie de la table dans un GeoPackage |
+| `pb0010_local` | Locaux (logements, dépendances et locaux professionnels) | `geomloc` dans PostgreSQL ; géométrie de la table dans un GeoPackage |
+| `proprietaire_droit` | Droits et informations sur les propriétaires | Table attributaire, sans géométrie nécessaire |
 
-### Installation
+La reconnaissance tient compte des noms de tables usuels, y compris lorsqu'ils sont abrégés ou précédés/suivis d'un préfixe ou d'un suffixe. Lorsque le nom ne suffit pas, le plugin peut examiner les champs pour identifier le rôle de la table.
 
-1. Téléchargez l'archive `.zip` de l'extension depuis la page des releases du dépôt.
-2. Dans QGIS, ouvrez **Extensions → Installer/Gérer les extensions → Installer depuis un ZIP**.
-3. Sélectionnez l'archive téléchargée et validez.
+Le millésime (quatre chiffres, par exemple 2024) est à saisir : les couches sont regroupées par millésime dans l'arbre des couches. L'import évite de recharger une couche déjà présente depuis la même source. La table des propriétaires est facultative : son absence ne bloque pas la consultation des parcelles et des locaux.
 
-Aucune dépendance Python externe n'est requise en dehors de l'environnement standard de QGIS. La vue aérienne et le fond du PDF par défaut nécessitent une connexion internet (flux IGN).
+> **Note :** l'import par l'assistant n'est pas obligatoire. Les fiches interrogent toute couche du projet qui contient les champs attendus (par exemple `idpar`, `idlocal`, `idprocpte`), qu'elle ait été importée par l'extension ou ajoutée autrement.
 
-### Historique des versions
+### Consulter les fiches depuis la carte
 
-- **2.6.1** – Trois boutons de documentation séparés (générale, parcelle ou local, propriétaires) ; largeur maximale de la fiche portée à 960 px.
-- **2.6.0** – Liens vers la documentation du Cerema sur les fiches ; vue aérienne intégrée à QGIS (flux IGN réglable) ; nouvel onglet **Général** dans les réglages (champs vides, noms techniques, déplacés depuis le bas des fiches) ; flux de fond de carte du PDF et de la vue aérienne réglables ; largeurs maximales des fenêtres et réglages plus compacts ; SCR de repli corrigé (Lambert-93, EPSG:2154).
-- **2.5.1** – Ajout du fichier LICENSE (GPL v2) ; compatibilité QGIS 4 déclarée via `qgisMaximumVersion` ; correction des énumérations Qt6 ; erreurs journalisées au lieu d'être ignorées ; renommage de variables ambiguës.
-- **2.5.0** – Version initiale.
+Après le chargement des couches, activer l'outil **Parcelle** ou **Local** dans la barre d'outils **Fiche foncière FF**, puis cliquer sur la carte. Les propriétaires sont consultables depuis les onglets de la fiche.
+
+- **Fiche Parcelle** : identification cadastrale, localisation, adresse, contenance, propriétaires, bâti, occupation du sol et autres informations disponibles.
+- **Fiche Local** : identification et adresse, propriétaires, nature et occupation, habitation et pièces, surfaces, construction, fiscalité, mutation, copropriété, géocodage et RNB.
+- **Propriétaires** (onglet des fiches Parcelle et Local) : synthèse des droits et consultation détaillée des informations disponibles pour chaque propriétaire.
+
+Lorsque plusieurs locaux se trouvent sous le clic, un sélecteur permet de passer de l'un à l'autre. Dans l'onglet Propriétaires, le double-clic sur une ligne de la synthèse ouvre le détail du propriétaire correspondant.
+
+Les onglets sans donnée sont masqués. Les champs absents du dictionnaire sont regroupés dans l'onglet **Autres**. Le nom technique d'un champ peut être consulté au survol de son libellé.
+
+### Vue aérienne
+
+Le bouton **Vue aérienne** ouvre une mini-carte QGIS centrée sur la parcelle ou le local sélectionné. Le fond IGN est proposé par défaut. Le flux peut être modifié dans les réglages.
+
+### Exports
+
+- **Export CSV** : sortie prédéfinie d'une quinzaine de champs environ, pour la parcelle affichée ou pour tous les locaux sous le clic. Les champs exportés se règlent dans les réglages.
+- **Fiche PDF** : génération d'une fiche A4 comprenant les informations principales, une carte et les propriétaires lorsque les données sont disponibles. Le PDF est ouvert automatiquement après sa création.
+
+Le fond cartographique du PDF utilise, par ordre de priorité, une orthophoto déjà chargée dans le projet, puis le flux de repli configuré dans les réglages. Si aucun fond n'est disponible, la carte est produite sans fond.
+
+### Réglages
+
+Les réglages permettent notamment de :
+
+- masquer les champs vides ;
+- afficher ou non les noms techniques des champs ;
+- choisir les informations affichées dans les fiches Parcelle, Local et Propriétaire ;
+- choisir les champs exportés et régler les paramètres du PDF ;
+- configurer les flux de fond de carte utilisés par le PDF et la vue aérienne.
+
+Les préférences sont enregistrées dans le profil QGIS de l'utilisateur et conservées entre les sessions. Elles sont communes à tous les projets.
+
+## Installation
+
+1. Télécharger l'archive ZIP du plugin depuis les versions publiées du dépôt GitHub.
+2. Dans QGIS, ouvrir **Extensions → Installer/Gérer les extensions → Installer depuis un ZIP**.
+3. Sélectionner l'archive ZIP et valider.
+4. Utiliser la barre d'outils **Fiche foncière FF** ou le menu Extensions.
+
+Aucune dépendance Python externe n'est requise en dehors de l'environnement standard de QGIS.
+
+## Données et confidentialité
+
+Les Fichiers fonciers peuvent contenir des informations relatives aux propriétaires. Certaines livraisons sont anonymisées : les noms peuvent notamment être remplacés par `X`. Le plugin signale les valeurs anonymisées lorsqu'elles sont rencontrées.
+
+L'accès, la conservation et l'utilisation des données doivent respecter les conditions de mise à disposition du Cerema et les règles applicables aux données personnelles.
+
+## Documentation
+
+- [Documentation des Fichiers fonciers – Cerema](https://doc-datafoncier.cerema.fr/doc/ff/)
+- [Dépôt et historique du projet](https://github.com/shenri52/qgis_plugin_info_ff)
+- [Signaler un problème](https://github.com/shenri52/qgis_plugin_info_ff/issues)
+- [Fiche LOVAC](https://github.com/shenri52/qgis_fiche_lovac)
+
+## Historique
+
+### 2.7.0
+- Assistant d'import avec choix de la source PostgreSQL ou GeoPackage.
+- Recherche des tables utiles dans un ou plusieurs GeoPackage.
+- Reconnaissance des tables par leur nom puis, si nécessaire, par les champs.
+- Chargement de toutes les couches utiles trouvées.
+
+### 2.6.1
+- Boutons distincts vers la documentation générale, celle de la parcelle ou du local, et celle des propriétaires.
+- Suppression du bouton Street View.
+
+### 2.6.0
+- Documentation Cerema accessible depuis les fiches.
+- Vue aérienne intégrée à QGIS et flux IGN réglable.
+- Réglages généraux pour les champs vides et les noms techniques.
+- Paramétrage des fonds cartographiques du PDF et de la vue aérienne.
+- Fenêtres et réglages redimensionnés pour une utilisation plus confortable.
+
+### 2.5.1
+- Ajout de la licence GPL.
+- Compatibilité QGIS 4 et corrections Qt6.
+- Journalisation des erreurs.
+
+### 2.5.0
+- Première version.
