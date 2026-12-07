@@ -1,17 +1,20 @@
 # -*- coding: utf-8 -*-
 """Chargement des couches Fichiers fonciers depuis une connexion PostgreSQL QGIS existante."""
+import os
 import re
+import sqlite3
 
 from qgis.PyQt.QtCore import Qt, QThread, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import (
-    QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel,
-    QFrame, QLineEdit, QMessageBox, QProgressBar, QScrollArea, QVBoxLayout,
+    QApplication, QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
+    QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressBar,
+    QPushButton, QRadioButton, QScrollArea, QVBoxLayout, QWidget,
 )
 from qgis.core import (
-    QgsDataSourceUri, QgsProject, QgsProviderRegistry, QgsVectorLayer,
+    Qgis, QgsDataSourceUri, QgsProject, QgsProviderRegistry, QgsVectorLayer,
 )
 
-from .ff_utils import journaliser
+from .ff_utils import journaliser, role_couche
 
 TABLES_FF_OBLIGATOIRES = {
     "pnb10_parcelle": {"label": "Parcelles", "geom": "geompar"},
@@ -112,6 +115,22 @@ def _base_table(table_name):
     return None
 
 
+
+
+def _base_table_gpkg(table_name):
+    """Reconnaît les noms FF usuels et abrégés, uniquement pour les GeoPackage."""
+    base = _base_table(table_name)
+    if base:
+        return base
+    name = (table_name or "").lower()
+    motifs = ((TABLE_PROPRIETAIRES, r"(?:proprietaire_droit|proprietaires?|proprio|prop_droit|prop)"),
+              ("pnb10_parcelle", r"(?:pnb10_parcelle|parcelle|parc|pnb10|pnb)"),
+              ("pb0010_local", r"(?:pb0010_local|local|loc|pb0010|pb)"))
+    for role, motif in motifs:
+        if re.search(rf"(?<![a-z0-9]){motif}(?![a-z0-9])", name):
+            return role
+    return None
+
 def _nom_schema(schema):
     if isinstance(schema, str):
         return schema
@@ -125,6 +144,116 @@ def _nom_schema(schema):
         elif value:
             return str(value)
     return str(schema)
+
+
+# Rôle (ff_utils.role_couche) -> nom de table Cerema
+ROLE_VERS_TABLE = {"parcelle": "pnb10_parcelle", "local": "pb0010_local",
+                   "proprio": TABLE_PROPRIETAIRES}
+
+
+def _cle_source(source):
+    """Forme comparable d'une source (chemins Windows / Linux, casse)."""
+    return (source or "").replace("\\", "/").lower()
+
+
+def _sous_couches_gpkg(chemin):
+    """Énumère toutes les tables du GeoPackage via gpkg_contents."""
+    try:
+        with sqlite3.connect(chemin) as db:
+            noms = [r[0] for r in db.execute(
+                "SELECT table_name FROM gpkg_contents "
+                "WHERE data_type IN ('features', 'attributes') ORDER BY table_name")]
+        if noms:
+            return [_SousCoucheGpkg(chemin, nom) for nom in noms]
+    except Exception as err:
+        journaliser(f"Lecture gpkg_contents impossible ({chemin}) : {err}")
+
+    # Repli QGIS/OGR pour les fichiers non standards.
+    registre = QgsProviderRegistry.instance()
+    drapeau = getattr(getattr(Qgis, "SublayerQueryFlag", None), "FastScan", None)
+    details = None
+    if drapeau is not None:
+        try:
+            details = registre.querySublayers(chemin, drapeau)
+        except Exception:
+            details = None
+    if details is None:
+        details = registre.querySublayers(chemin)
+    return [d for d in details if d.providerKey() == "ogr"]
+
+
+class _SousCoucheGpkg:
+    """Descripteur OGR minimal pour une table d'un GeoPackage."""
+    def __init__(self, chemin, nom):
+        self._chemin = chemin
+        self._nom = nom
+
+    def name(self):
+        return self._nom
+
+    def uri(self):
+        return f"{self._chemin}|layername={self._nom}"
+
+    def providerKey(self):
+        return "ogr"
+
+
+def lire_geopackages(chemins):
+    """
+    Repère dans un ou plusieurs GeoPackage les couches utiles du plugin.
+    1) par le nom de la table (même règle que pour PostgreSQL) ;
+    2) à défaut, par les champs de la couche (ff_utils.role_couche).
+    Toutes les couches utiles trouvées sont retournées (millésimes ou territoires multiples).
+    Format identique à celui de la lecture PostgreSQL.
+    """
+    couches, proprietaires = [], False
+    for chemin in chemins:
+        stem = os.path.splitext(os.path.basename(chemin))[0]
+        try:
+            sous_couches = _sous_couches_gpkg(chemin)
+        except Exception as err:
+            journaliser(f"GeoPackage illisible ({chemin}) : {err}")
+            continue
+        inconnues = []
+        for d in sous_couches:
+            base = _base_table_gpkg(d.name())
+            if base is None:
+                inconnues.append(d)
+                continue
+            elt = _element_gpkg(d, base, chemin, stem)
+            if elt is not None:
+                couches.append(elt)
+        # Repli : reconnaissance par les champs pour les tables au nom inattendu
+        for d in inconnues:
+            try:
+                essai = QgsVectorLayer(d.uri(), d.name(), "ogr")
+                role = role_couche(essai) if essai.isValid() else None
+            except Exception as err:
+                journaliser(f"Couche {d.name()} ignorée : {err}")
+                continue
+            base = ROLE_VERS_TABLE.get(role)
+            if base is None:
+                continue
+            elt = _element_gpkg(d, base, chemin, stem)
+            if elt is not None:
+                couches.append(elt)
+    proprietaires = any(c["base"] == TABLE_PROPRIETAIRES for c in couches)
+    return {"couches": couches, "proprietaires_accessibles": proprietaires}
+
+
+def _element_gpkg(d, base, chemin, stem):
+    """Élément de chargement pour une sous-couche GeoPackage (None si inutilisable)."""
+    try:
+        essai = QgsVectorLayer(d.uri(), d.name(), "ogr")
+        if not essai.isValid():
+            return None
+        if base in TABLES_FF_OBLIGATOIRES and not essai.isSpatial():
+            return None            # parcelles et locaux : géométrie indispensable
+    except Exception as err:
+        journaliser(f"Couche {d.name()} ignorée : {err}")
+        return None
+    return {"gpkg": True, "fichier": chemin, "stem": stem, "table": d.name(), "uri": d.uri(),
+            "geom": "", "schema": "", "pk": "", "year": "", "base": base}
 
 
 class ImportFFDialog(QDialog):
@@ -141,18 +270,32 @@ class ImportFFDialog(QDialog):
         self._proprietaires_accessibles = False
         self._schemas_thread = None
         self._lecture_thread = None
+        self._fichiers = []
 
         layout = QVBoxLayout(self)
-        intro = QLabel(
-            "Sélectionnez une connexion PostgreSQL déjà enregistrée dans QGIS. "
-            "Si elle n'existe pas, créez-la d'abord dans le gestionnaire "
-            "des sources de données de QGIS. Ce plugin ne crée ni ne modifie "
-            "aucune connexion ou donnée PostgreSQL."
-        )
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
 
-        form = QFormLayout()
+        # Source des données : PostgreSQL ou GeoPackage
+        ligne_source = QHBoxLayout()
+        ligne_source.addWidget(QLabel("Source des données :"))
+        self.radio_pg = QRadioButton("PostgreSQL")
+        self.radio_gpkg = QRadioButton("GeoPackage")
+        self.radio_pg.setChecked(True)
+        self.groupe_source = QButtonGroup(self)
+        self.groupe_source.addButton(self.radio_pg)
+        self.groupe_source.addButton(self.radio_gpkg)
+        ligne_source.addWidget(self.radio_pg)
+        ligne_source.addWidget(self.radio_gpkg)
+        ligne_source.addStretch()
+        layout.addLayout(ligne_source)
+
+        self.intro = QLabel()
+        self.intro.setWordWrap(True)
+        layout.addWidget(self.intro)
+
+        # Zone PostgreSQL
+        self.zone_pg = QWidget()
+        form = QFormLayout(self.zone_pg)
+        form.setContentsMargins(0, 0, 0, 0)
         self.combo_connexion = QComboBox()
         self.combo_connexion.currentIndexChanged.connect(self._charger_schemas)
         form.addRow("Connexion PostgreSQL :", self.combo_connexion)
@@ -160,7 +303,24 @@ class ImportFFDialog(QDialog):
         self.combo_schema = QComboBox()
         self.combo_schema.currentIndexChanged.connect(self._analyser_tables)
         form.addRow("Schéma :", self.combo_schema)
+        layout.addWidget(self.zone_pg)
 
+        # Zone GeoPackage
+        self.zone_gpkg = QWidget()
+        ligne_gpkg = QHBoxLayout(self.zone_gpkg)
+        ligne_gpkg.setContentsMargins(0, 0, 0, 0)
+        ligne_gpkg.addWidget(QLabel("Fichier(s) GeoPackage :"))
+        self.edit_gpkg = QLineEdit()
+        self.edit_gpkg.setReadOnly(True)
+        self.edit_gpkg.setPlaceholderText("Choisissez un ou plusieurs fichiers .gpkg")
+        ligne_gpkg.addWidget(self.edit_gpkg, 1)
+        self.btn_gpkg = QPushButton("Parcourir…")
+        self.btn_gpkg.clicked.connect(self._parcourir_gpkg)
+        ligne_gpkg.addWidget(self.btn_gpkg)
+        layout.addWidget(self.zone_gpkg)
+        self.zone_gpkg.hide()
+
+        form = QFormLayout()
         self.edit_millesime = QLineEdit()
         self.edit_millesime.setPlaceholderText("Ex. : 2024")
         self.edit_millesime.setMaxLength(4)
@@ -207,8 +367,67 @@ class ImportFFDialog(QDialog):
 
         self.setSizeGripEnabled(False)
         self.setFixedWidth(600)
-        self.setFixedHeight(self.sizeHint().height())
+        self.radio_pg.toggled.connect(self._changer_source)
         self._lister_connexions()
+        self._maj_intro()
+        self.setFixedHeight(self.sizeHint().height())
+
+    # -- source PostgreSQL / GeoPackage -----------------------------------------
+    def _mode_gpkg(self):
+        return self.radio_gpkg.isChecked()
+
+    def _maj_intro(self):
+        if self._mode_gpkg():
+            self.intro.setText(
+                "Sélectionnez un ou plusieurs fichiers GeoPackage des Fichiers fonciers. "
+                "Toutes les couches utiles qu'ils contiennent (parcelles, locaux, "
+                "propriétaires) sont repérées et chargées. Les fichiers ne sont pas modifiés."
+            )
+        else:
+            self.intro.setText(
+                "Sélectionnez une connexion PostgreSQL déjà enregistrée dans QGIS. "
+                "Si elle n'existe pas, créez-la d'abord dans le gestionnaire "
+                "des sources de données de QGIS. Ce plugin ne crée ni ne modifie "
+                "aucune connexion ou donnée PostgreSQL."
+            )
+
+    def _changer_source(self, *_):
+        self._tables = []
+        self._proprietaires_accessibles = False
+        self.edit_millesime.clear()
+        gpkg = self._mode_gpkg()
+        self.zone_pg.setVisible(not gpkg)
+        self.zone_gpkg.setVisible(gpkg)
+        self._maj_intro()
+        if gpkg:
+            self.lbl_resultat.setText("Choisissez un ou plusieurs fichiers GeoPackage.")
+            self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
+        else:
+            self._charger_schemas()
+        self.setFixedHeight(self.sizeHint().height())
+
+    def _parcourir_gpkg(self):
+        chemins, _ = QFileDialog.getOpenFileNames(
+            self, "Choisir des fichiers GeoPackage", "", "GeoPackage (*.gpkg)")
+        if not chemins:
+            return
+        self._fichiers = list(chemins)
+        self.edit_gpkg.setText("; ".join(os.path.basename(c) for c in chemins))
+        self.edit_gpkg.setToolTip("\n".join(chemins))
+        self.edit_millesime.clear()
+        self.lbl_resultat.setText("Lecture des GeoPackage…")
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            resultat = lire_geopackages(self._fichiers)
+        except Exception as err:
+            QApplication.restoreOverrideCursor()
+            self._tables = []
+            self._proprietaires_accessibles = False
+            self.lbl_resultat.setText(f"Impossible de lire ce GeoPackage. Détail : {err}")
+            self._actualiser_resume()
+            return
+        QApplication.restoreOverrideCursor()
+        self._tables_lues(resultat)
 
     def _demarrer_attente(self, message):
         self.lbl_attente.setText(message)
@@ -222,6 +441,8 @@ class ImportFFDialog(QDialog):
         self.combo_connexion.setEnabled(False)
         self.combo_schema.setEnabled(False)
         self.edit_millesime.setEnabled(False)
+        self.radio_pg.setEnabled(False)
+        self.radio_gpkg.setEnabled(False)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
 
     def _lister_connexions(self):
@@ -339,12 +560,20 @@ class ImportFFDialog(QDialog):
         self.combo_connexion.setEnabled(True)
         self.combo_schema.setEnabled(True)
         self.edit_millesime.setEnabled(True)
+        self.radio_pg.setEnabled(True)
+        self.radio_gpkg.setEnabled(True)
+        self.btn_gpkg.setEnabled(True)
 
     def _tables_lues(self, resultat):
         self._tables = resultat.get("couches", [])
         self._proprietaires_accessibles = bool(resultat.get("proprietaires_accessibles", False))
         self._fin_attente()
-        if not self._tables:
+        if not self._tables and self._mode_gpkg():
+            self.lbl_resultat.setText(
+                "Aucune couche reconnue dans ce GeoPackage : vérifiez la présence des tables "
+                "pnb10_parcelle et pb0010_local (avec géométrie)."
+            )
+        elif not self._tables:
             self.lbl_resultat.setText(
                 "Aucune couche spatiale reconnue : vérifiez la présence de pnb10_parcelle.geompar "
                 "et pb0010_local.geomloc dans ce schéma."
@@ -368,15 +597,20 @@ class ImportFFDialog(QDialog):
 
     def _actualiser_resume(self, *_):
         year = self.edit_millesime.text().strip()
-        found = {t["base"] for t in self._tables}
+        nombre = {}
+        for t in self._tables:
+            nombre[t["base"]] = nombre.get(t["base"], 0) + 1
         lignes = []
         for base, info in TABLES_FF_OBLIGATOIRES.items():
-            statut = "OK" if base in found else "Absent"
-            lignes.append(f"{info['label']} ({info['geom']}) : {statut}")
-        lignes.append(
-            "Propriétaires : OK" if self._proprietaires_accessibles
-            else "Propriétaires : Pas d'accès aux informations des propriétaires"
-        )
+            n = nombre.get(base, 0)
+            statut = "Absent" if n == 0 else ("OK" if n == 1 else f"OK ({n} couches)")
+            detail = "" if self._mode_gpkg() else f" ({info['geom']})"
+            lignes.append(f"{info['label']}{detail} : {statut}")
+        n_pro = nombre.get(TABLE_PROPRIETAIRES, 0)
+        if self._proprietaires_accessibles:
+            lignes.append("Propriétaires : OK" if n_pro <= 1 else f"Propriétaires : OK ({n_pro} couches)")
+        else:
+            lignes.append("Propriétaires : Pas d'accès aux informations des propriétaires")
         msg = "\n".join(lignes)
         if not year:
             msg += "\n\nSaisissez le millésime pour activer le chargement."
@@ -400,25 +634,28 @@ class ImportFFDialog(QDialog):
         if not tables:
             QMessageBox.warning(
                 self, "Aucune couche spatiale",
-                "Aucune couche geompar ou geomloc n'a été trouvée dans le schéma sélectionné."
+                "Aucune couche exploitable n'a été trouvée dans la source sélectionnée."
             )
             return
 
-        conn = self._connexion()
-        try:
-            base_uri = conn.uri()
-            if not base_uri:
-                raise RuntimeError("La connexion sélectionnée ne fournit pas d'URI valide.")
-        except Exception as exc:
-            QMessageBox.critical(self, "Connexion PostgreSQL", str(exc))
-            return
+        base_uri = None
+        if not self._mode_gpkg():
+            conn = self._connexion()
+            try:
+                base_uri = conn.uri()
+                if not base_uri:
+                    raise RuntimeError("La connexion sélectionnée ne fournit pas d'URI valide.")
+            except Exception as exc:
+                QMessageBox.critical(self, "Connexion PostgreSQL", str(exc))
+                return
 
         project = QgsProject.instance()
         root = project.layerTreeRoot()
         group_name = year
         group = root.findGroup(group_name) or root.addGroup(group_name)
         added, skipped, errors = [], [], []
-        existing_sources = {layer.source() for layer in project.mapLayers().values()}
+        existing_sources = {_cle_source(layer.source()) for layer in project.mapLayers().values()}
+        plusieurs_fichiers = len({t.get("fichier") for t in tables if t.get("gpkg")}) > 1
 
         self.lbl_attente.setText("Ajout des couches dans le projet…")
         self.lbl_attente.show()
@@ -431,10 +668,13 @@ class ImportFFDialog(QDialog):
         self.combo_connexion.setEnabled(False)
         self.combo_schema.setEnabled(False)
         self.edit_millesime.setEnabled(False)
+        self.radio_pg.setEnabled(False)
+        self.radio_gpkg.setEnabled(False)
+        self.btn_gpkg.setEnabled(False)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
         QApplication.processEvents()
 
-        tables.sort(key=lambda t: (t["base"], t["geom"]))
+        tables.sort(key=lambda t: (t["base"], t["geom"], t["table"]))
         for numero, item in enumerate(tables, start=1):
             self.progress.setValue(numero)
             self.lbl_attente.setText(
@@ -442,30 +682,38 @@ class ImportFFDialog(QDialog):
             )
             QApplication.processEvents()
             try:
-                uri = QgsDataSourceUri(base_uri)
-                uri.setDataSource(
-                    item["schema"], item["table"], item["geom"], "", item["pk"]
-                )
-                source = uri.uri(False)
-                if source in existing_sources:
+                if item.get("gpkg"):
+                    source = item["uri"]
+                    label = item["table"] + "_" + year
+                    if plusieurs_fichiers:
+                        label += "_" + item["stem"]
+                    fournisseur = "ogr"
+                else:
+                    uri = QgsDataSourceUri(base_uri)
+                    uri.setDataSource(
+                        item["schema"], item["table"], item["geom"], "", item["pk"]
+                    )
+                    source = uri.uri(False)
+                    label = item["table"]
+                    if item["geom"]:
+                        label += "_" + item["geom"]
+                    else:
+                        label += "_table"
+                    label += "_" + year
+                    fournisseur = "postgres"
+                if _cle_source(source) in existing_sources:
                     skipped.append(item)
                     continue
-                label = item["table"]
-                if item["geom"]:
-                    label += "_" + item["geom"]
-                else:
-                    label += "_table"
-                label += "_" + year
-                layer = QgsVectorLayer(source, label, "postgres")
+                layer = QgsVectorLayer(source, label, fournisseur)
                 if not layer.isValid():
                     errors.append(
-                        f"{label} : couche PostgreSQL invalide "
-                        "(géométrie ou clé primaire à vérifier)."
+                        f"{label} : couche {'GeoPackage' if fournisseur == 'ogr' else 'PostgreSQL'} "
+                        "invalide (géométrie ou clé primaire à vérifier)."
                     )
                     continue
                 project.addMapLayer(layer, False)
                 group.addLayer(layer)
-                existing_sources.add(source)
+                existing_sources.add(_cle_source(source))
                 added.append(item)
             except Exception as exc:
                 errors.append(
