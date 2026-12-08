@@ -34,7 +34,7 @@ Le millésime (quatre chiffres, par exemple 2024) est à saisir : les couches so
 
 ### Consulter les fiches depuis la carte
 
-Après le chargement des couches, activer l'outil **Parcelle** ou **Local** dans la barre d'outils **Fiche foncière FF**, puis cliquer sur la carte. Les propriétaires sont consultables depuis les onglets de la fiche.
+Après le chargement des couches, activer l'outil **Parcelle** ou **Local** dans la barre d'outils **Fiche Fichier Foncier**, puis cliquer sur la carte. Les propriétaires sont consultables depuis les onglets de la fiche.
 
 - **Fiche Parcelle** : identification cadastrale, localisation, adresse, contenance, propriétaires, bâti, occupation du sol et autres informations disponibles.
 - **Fiche Local** : identification et adresse, propriétaires, nature et occupation, habitation et pièces, surfaces, construction, fiscalité, mutation, copropriété, géocodage et RNB.
@@ -72,7 +72,7 @@ Les préférences sont enregistrées dans le profil QGIS de l'utilisateur et con
 1. Télécharger l'archive ZIP du plugin depuis les versions publiées du dépôt GitHub.
 2. Dans QGIS, ouvrir **Extensions → Installer/Gérer les extensions → Installer depuis un ZIP**.
 3. Sélectionner l'archive ZIP et valider.
-4. Utiliser la barre d'outils **Fiche foncière FF** ou le menu Extensions.
+4. Utiliser la barre d'outils **Fiche Fichier Foncier** ou le menu Extensions.
 
 Aucune dépendance Python externe n'est requise en dehors de l'environnement standard de QGIS.
 
@@ -90,6 +90,12 @@ L'accès, la conservation et l'utilisation des données doivent respecter les co
 - [Fiche LOVAC](https://github.com/shenri52/qgis_fiche_lovac)
 
 ## Historique
+
+### 2.7.1
+- Un champ sensible vide (SIREN, date de naissance…) n'est plus affiché comme anonymisé : seules les valeurs d'anonymisation (« X »…) le sont.
+- Nom du plugin unifié « Fiche Fichier Foncier » (menu, barre d'outils, journal, messages, PDF).
+- Fenêtre des réglages adaptée aux petits écrans : page Export défilante, fenêtre centrée dans l'écran.
+- Liens du dépôt corrigés dans les métadonnées ; description alignée sur le fonctionnement réel : les couches du projet sont utilisables même si elles n'ont pas été importées par l'extension.
 
 ### 2.7.0
 - Assistant d'import avec choix de la source PostgreSQL ou GeoPackage.

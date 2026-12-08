@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Fiche Foncière FF — consultation des Fichiers fonciers du Cerema dans QGIS.
+"""Fiche Fichier Foncier — consultation des Fichiers fonciers du Cerema dans QGIS.
 
 Les fiches lisent les couches présentes dans le projet. Un assistant permet aussi
 de charger des couches depuis une connexion PostgreSQL déjà enregistrée dans QGIS,
@@ -27,8 +27,8 @@ from .ff_export_dialog import ReglagesDialog
 from .ff_import_dialog import ImportFFDialog
 from .ff_utils import assembler_contexte, couches_du_role, role_couche
 
-TITRE = "Fiche Foncière FF"
-MENU = "Fiche foncière FF"
+TITRE = "Fiche Fichier Foncier"
+MENU = "Fiche Fichier Foncier"
 TOLERANCE_PIXELS = 6
 
 
@@ -47,6 +47,8 @@ class IdentifyFFTool(QgsMapTool):
 
 
 NOMS = {"parcelle": ("FF Parcelle", "pnb10_parcelle"), "local": ("FF Local", "pb0010_local")}
+# Champs d'après lesquels les couches du projet sont reconnues (voir ff_utils.role_couche).
+CHAMPS_RECONNAISSANCE = {"parcelle": "idpar et dcntpa", "local": "idlocal"}
 
 
 class FicheFFPlugin:
@@ -155,7 +157,8 @@ class FicheFFPlugin:
         layer = self._couche_a_interroger(mode)
         nom, table = NOMS[mode]
         if layer is None:
-            self._message(f"Aucune couche « {table} » avec géométrie n'est chargée dans le projet.")
+            self._message(f"Aucune couche « {table} » avec géométrie n'est chargée dans le projet "
+                          f"(couche reconnue d'après ses champs : {CHAMPS_RECONNAISSANCE[mode]}).")
             return
 
         crs_carte = self.canvas.mapSettings().destinationCrs()

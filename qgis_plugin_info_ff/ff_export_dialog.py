@@ -57,18 +57,21 @@ class ReglagesDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Réglages — Fichiers fonciers")
-        self.resize(600, 520)
-        self.setMinimumSize(460, 320)
+        self.setMinimumSize(420, 300)
         self.setMaximumWidth(720)
+        self._centre = False
         self.cases_fiche = {scope: [] for scope in S.FICHE_REGLABLES}
         self.cases = {mode: [] for mode in S.EXPORTS}
 
         lay = QVBoxLayout(self)
         self.onglets = QTabWidget()
+        self.onglets.setUsesScrollButtons(True)
+        self.onglets.tabBar().setElideMode(Qt.TextElideMode.ElideRight)
+        self.onglets.tabBar().setExpanding(False)
         self.onglets.addTab(self._page_general(), "Général")
         for scope, titre in TITRES_FICHE.items():
             self.onglets.addTab(self._page_fiche(scope), titre)
-        self.onglets.addTab(self._page_export(), "Export")
+        self.onglets.addTab(_scroll(self._page_export()), "Export")
         lay.addWidget(self.onglets, 1)
 
         boutons = QDialogButtonBox(
@@ -151,6 +154,24 @@ class ReglagesDialog(QDialog):
         outils.addStretch()
         pl.addLayout(outils)
         return page
+
+    # -- taille et position ------------------------------------------------------
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._centre:
+            return
+        self._centre = True
+        ecran = self.screen() or QApplication.primaryScreen()
+        zone = ecran.availableGeometry()
+        largeur = min(620, max(self.minimumWidth(), zone.width() - 80))
+        hauteur = min(560, max(self.minimumHeight(), zone.height() - 120))
+        self.resize(largeur, hauteur)
+        parent = self.parentWidget()
+        centre = parent.frameGeometry().center() if parent is not None else zone.center()
+        x = max(zone.left(), min(centre.x() - self.width() // 2, zone.right() - self.width()))
+        y = max(zone.top() + 30, min(centre.y() - self.height() // 2,
+                                     zone.bottom() - self.height()))
+        self.move(x, y)
 
     # -- onglet « Export » ------------------------------------------------------
     def _page_export(self):

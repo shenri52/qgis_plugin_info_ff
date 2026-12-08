@@ -15,9 +15,9 @@ from .ff_schema import CHAMPS_IGNORES
 # Valeurs
 # ------------------------------------------------------------------------------
 def journaliser(message, niveau=None):
-    """Écrit un message dans le journal de QGIS (onglet « Fiche foncière FF »)."""
+    """Écrit un message dans le journal de QGIS (onglet « Fiche Fichier Foncier »)."""
     niveau = niveau if niveau is not None else Qgis.MessageLevel.Info
-    QgsMessageLog.logMessage(str(message), "Fiche foncière FF", niveau)
+    QgsMessageLog.logMessage(str(message), "Fiche Fichier Foncier", niveau)
 
 
 def normaliser(nom):
@@ -125,7 +125,9 @@ def evaluer_ligne(enreg, ligne, masquer_vides=True):
             continue
         valeurs.append(v)
 
-    if ligne["sens"] and (anonyme or not valeurs):
+    # Seules les valeurs d'anonymisation (« X »…) comptent : un champ sensible simplement vide
+    # (SIREN d'une personne physique, date de naissance d'une société…) n'est pas anonymisé.
+    if ligne["sens"] and anonyme:
         return "anon", None
 
     if ligne["zv"] and masquer_vides:

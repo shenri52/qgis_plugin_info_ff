@@ -18,7 +18,7 @@ from qgis.PyQt.QtCore import (
     QMarginsF, QPointF, QRectF, QSettings, QSize, QStandardPaths, Qt,
 )
 from qgis.PyQt.QtGui import (
-    QColor, QFont, QImage, QPageSize, QPainter, QPdfWriter, QPen, QTextDocument,
+    QColor, QFont, QPageSize, QPainter, QPdfWriter, QPen, QTextDocument,
 )
 from qgis.core import (
     Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsExpression,
@@ -708,7 +708,7 @@ def fiche_pdf(ctx, chemin):
     writer.setResolution(DPI)
     writer.setPageMargins(QMarginsF(0, 0, 0, 0))
     writer.setTitle(titre)
-    writer.setCreator("Fiche foncière FF (QGIS)")
+    writer.setCreator("Fiche Fichier Foncier (QGIS)")
 
     p = QPainter(writer)
     if not p.isActive():
