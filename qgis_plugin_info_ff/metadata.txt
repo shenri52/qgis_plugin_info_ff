@@ -4,7 +4,7 @@ qgisMinimumVersion=3.34
 qgisMaximumVersion=4.99
 description=Simplifie la consultation des informations liées aux parcelles et locaux des Fichiers fonciers du Cerema dans QGIS.
 about=Simplifie la consultation des Fichiers fonciers du Cerema dans QGIS à partir de trois tables : pnb10_parcelle, pb0010_local et proprietaire_droit (les autres tables des Fichiers fonciers ne sont pas chargées ni exploitées dans la version actuelle, mais à l'étude). Chargement possible depuis une connexion PostgreSQL déjà enregistrée dans QGIS (sans créer ni modifier de connexion ou de donnée) ou depuis un ou plusieurs fichiers GeoPackage. Les couches déjà présentes dans le projet sont aussi interrogeables, importées par l'extension ou non, à condition de contenir les champs attendus.
-version=2.7.0
+version=2.7.1
 author=shenri52
 email=shenri.hmn@gmail.com
 category=Vector
@@ -15,7 +15,8 @@ tags=cerema,fichiers fonciers,ff,foncier,parcelle,local,propriétaire,cadastre
 icon=icon.png
 experimental=False
 deprecated=False
-changelog=2.7.0 – Import : choix de la source par boutons radio (PostgreSQL ou GeoPackage) ; détection des couches utiles d'un ou plusieurs GeoPackage (par nom de table, puis par champs) ; chargement de toutes les couches trouvées
+changelog=2.7.1 – nom du plugin unifié « Fiche Fichier Foncier » (menu, barre d'outils, journal, messages, PDF) ; fenêtre des réglages adaptée aux petits écrans (page Export défilante, fenêtre centrée dans l'écran) ; liens du dépôt corrigés ; description alignée sur le fonctionnement réel (les couches du projet sont utilisables même si elles n'ont pas été importées par l'extension)
+  2.7.0 – Import : choix de la source par boutons radio (PostgreSQL ou GeoPackage) ; détection des couches utiles d'un ou plusieurs GeoPackage (par nom de table, puis par champs) ; chargement de toutes les couches trouvées
   2.6.1 – Trois boutons de documentation séparés (générale, parcelle ou local, propriétaires) ; suppression du bouton Street View
   2.6.0 – Liens vers la documentation Cerema sur les fiches ; vue aérienne intégrée à QGIS (flux IGN réglable) ; nouvel onglet Général dans les réglages (champs vides, noms techniques) ; flux de fond de carte PDF et vue aérienne réglables ; largeurs maximales des fenêtres ; SCR de repli corrigé (Lambert-93)
   2.5.1 – Ajout du fichier LICENSE (GPL v2) ; compatibilité QGIS 4 déclarée via qgisMaximumVersion (suppression de supportsQt6) ; correction des énumérations Qt6 ; erreurs journalisées au lieu d'être ignorées ; renommage de variables ambiguës
