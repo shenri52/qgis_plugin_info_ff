@@ -2,7 +2,7 @@
 name=Fiche Fichier Foncier
 qgisMinimumVersion=3.34
 qgisMaximumVersion=4.99
-description=Simplifie la consultation des informations liées aux parcelles et locaux des Fichiers fonciers du Cerema dans QGIS.
+description=Browse and inspect Cerema French Land Registry (Fichiers fonciers) parcel, building-unit and ownership data in QGIS.
 about=Simplifie la consultation des Fichiers fonciers du Cerema dans QGIS à partir de trois tables : pnb10_parcelle, pb0010_local et proprietaire_droit (les autres tables des Fichiers fonciers ne sont pas chargées ni exploitées dans la version actuelle, mais à l'étude). Chargement possible depuis une connexion PostgreSQL déjà enregistrée dans QGIS (sans créer ni modifier de connexion ou de donnée) ou depuis un ou plusieurs fichiers GeoPackage. Les couches déjà présentes dans le projet sont aussi interrogeables, importées par l'extension ou non, à condition de contenir les champs attendus.
 version=2.7.2
 author=shenri52
