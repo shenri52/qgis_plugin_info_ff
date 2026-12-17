@@ -329,6 +329,14 @@ class ImportFFDialog(QDialog):
         )
         self.edit_millesime.textChanged.connect(self._actualiser_resume)
         form.addRow("Millésime (obligatoire) :", self.edit_millesime)
+        self.edit_departement = QLineEdit()
+        self.edit_departement.setPlaceholderText("Ex. : 75, 2A, 971 (facultatif)")
+        self.edit_departement.setMaxLength(3)
+        self.edit_departement.setToolTip(
+            "Code du département pour classer les couches dans un sous-groupe. "
+            "Laissez vide pour les classer directement dans le groupe du millésime."
+        )
+        form.addRow("Département (facultatif) :", self.edit_departement)
         layout.addLayout(form)
 
         self.lbl_resultat = QLabel("Sélectionnez une connexion.")
@@ -652,7 +660,13 @@ class ImportFFDialog(QDialog):
         project = QgsProject.instance()
         root = project.layerTreeRoot()
         group_name = year
-        group = root.findGroup(group_name) or root.addGroup(group_name)
+        year_group = root.findGroup(group_name) or root.addGroup(group_name)
+        departement = self.edit_departement.text().strip().upper()
+        # Le département est facultatif : sans code, les couches restent directement
+        # dans le groupe du millésime ; sinon, elles sont rangées dans son sous-groupe.
+        group = (year_group.findGroup(departement) or year_group.addGroup(departement)
+                 if departement else year_group)
+        destination_name = f"{group_name}/{departement}" if departement else group_name
         added, skipped, errors = [], [], []
         existing_sources = {_cle_source(layer.source()) for layer in project.mapLayers().values()}
         plusieurs_fichiers = len({t.get("fichier") for t in tables if t.get("gpkg")}) > 1
@@ -725,7 +739,7 @@ class ImportFFDialog(QDialog):
         summary = []
         if added:
             summary.append(
-                f"{len(added)} couche(s) ajoutée(s) dans le groupe « {group_name} »"
+                f"{len(added)} couche(s) ajoutée(s) dans le groupe « {destination_name} »"
             )
         if skipped:
             summary.append(

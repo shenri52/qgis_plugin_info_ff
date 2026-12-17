@@ -28,7 +28,7 @@ Le plugin recherche les trois tables utilisées :
 
 La reconnaissance tient compte des noms de tables usuels, y compris lorsqu'ils sont abrégés ou précédés/suivis d'un préfixe ou d'un suffixe. Lorsque le nom ne suffit pas, le plugin peut examiner les champs pour identifier le rôle de la table.
 
-Le millésime (quatre chiffres, par exemple 2024) est à saisir : les couches sont regroupées par millésime dans l'arbre des couches. L'import évite de recharger une couche déjà présente depuis la même source. La table des propriétaires est facultative : son absence ne bloque pas la consultation des parcelles et des locaux.
+Le millésime (quatre chiffres, par exemple 2024) est à saisir. Le champ **Département** est facultatif : s'il est renseigné (par exemple `75`, `2A` ou `971`), les couches sont classées dans un sous-groupe `année/département` ; s'il reste vide, elles sont directement placées dans le groupe du millésime. L'absence de code département ne bloque donc pas l'import. L'import évite de recharger une couche déjà présente depuis la même source. La table des propriétaires est facultative : son absence ne bloque pas la consultation des parcelles et des locaux.
 
 > **Note :** l'import par l'assistant n'est pas obligatoire. Les fiches interrogent toute couche du projet qui contient les champs attendus (par exemple `idpar`, `idlocal`, `idprocpte`), qu'elle ait été importée par l'extension ou ajoutée autrement.
 
@@ -90,6 +90,9 @@ L'accès, la conservation et l'utilisation des données doivent respecter les co
 - [Fiche LOVAC](https://github.com/shenri52/qgis_fiche_lovac)
 
 ## Historique
+
+### 2.7.2
+- Import : champ Département facultatif pour classer les couches dans un sous-groupe du millésime ; sans code, les couches restent directement dans le groupe de l'année.
 
 ### 2.7.1
 - Un champ sensible vide (SIREN, date de naissance…) n'est plus affiché comme anonymisé : seules les valeurs d'anonymisation (« X »…) le sont.
