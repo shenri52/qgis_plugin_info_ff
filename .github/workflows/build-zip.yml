@@ -18,7 +18,7 @@ jobs:
           zip -r qgis_plugin_info_ff.zip qgis_plugin_info_ff -x "*.git*" "*.github*" "*__pycache__*"
 
       - name: Ajouter le ZIP à la Release GitHub
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: qgis_plugin_info_ff.zip
         env:
